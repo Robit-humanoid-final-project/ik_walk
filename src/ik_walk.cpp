@@ -47,6 +47,7 @@ void IKwalk::get_parameters()
 {
 
     std::string addr;
+    // ------------------------- work 파일 경로 ------------------------------- 
     addr = "/home/robit/colcon_ws/src/tune_walk/work/1126tune_2";
     // ******************************************
 
