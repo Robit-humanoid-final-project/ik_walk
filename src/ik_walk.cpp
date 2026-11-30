@@ -47,7 +47,8 @@ void IKwalk::get_parameters()
 {
 
     std::string addr;
-    addr = "/home/robit/colcon_ws/src/tune_walk/work/ROBOT2_1127tune_2";
+    // ------------------------- work 파일 경로 ------------------------------- 
+    addr = "/home/robit/colcon_ws/src/tune_walk/work/1126tune_2";
     // ******************************************
 
     std::ifstream is(addr.c_str());
