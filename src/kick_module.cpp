@@ -25,6 +25,7 @@ double kick_trajectory::get_duration() const
   return duration_;
 }
 
+// 복귀 궤적
 void kick_trajectory::generate_kick_trajectory(double z_start)
 {
   clear();

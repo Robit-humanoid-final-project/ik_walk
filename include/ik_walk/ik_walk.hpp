@@ -92,6 +92,7 @@ class IKwalk : public rclcpp::Node
         //     std::bind(&IKwalk::zmp_callback, this, std::placeholders::_1));
 
         timer_ = this->create_wall_timer(10ms, std::bind(&IKwalk::timer_callback, this));
+        
         // (hojin)| topic name: "/{robit_n}/kick_flag" (n = 1, 2) || string -> "left", "right" 만 입력 가능
         kick_flag_sub_ = create_subscription<std_msgs::msg::String>(
             "kick_flag", 10, std::bind(&IKwalk::kick_flag_callback, this, std::placeholders::_1));

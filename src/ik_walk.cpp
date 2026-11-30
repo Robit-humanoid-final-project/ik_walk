@@ -43,6 +43,8 @@ IK_imu_pos_control Imu_Balance;
 double filter_data[FILTERDATA];
 double temp;
 
+
+// work 파일에서 튜닝한 값을 읽음. 
 void IKwalk::get_parameters()
 {
 
@@ -447,6 +449,8 @@ void IKwalk::Walk_Start_End(Walk_Param &Now_Param, Walk_Param &Past_Param)
         }
     }
 
+    // 보행 중 kick 토픽을 발행해야하는 이유(추후 정지 후 kick을 찰 수 있도록 조건 추가)
+    // 시작, 종료 보행 조건 검사
     if (Now_Param.IK_Flag && (Start_Flag || End_Flag))
     {
         // cout << "result" << endl;
@@ -456,6 +460,8 @@ void IKwalk::Walk_Start_End(Walk_Param &Now_Param, Walk_Param &Past_Param)
         else if (End_Flag)
             Start_Cnt = 1;
     }
+
+    // 일반 보행 조건 검사 (현재 보행 중인지? && (시작 상태가 아닌지? && 종료 상태가 아닌지?)
     else if (Now_Param.IK_Flag && (!Start_Flag && !End_Flag))
     {
         // cout << "normal\n\n";
@@ -632,35 +638,79 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
         if (Acc.accel_neg_z_cnt >= 0 && Acc.accel_neg_z_cnt <= Acc.accel_neg_z_num)
             Acc.accel_neg_z_cnt++;
     }
+
+
+    // left
+    // kick 준비 상태: 무게 중심을 오른쪽으로 옮기도록 하는 자세를 취함.  
     else if ((kick_l_armed_ || kick_time) && kick_flag_msg_ == "left" && Time_Left_Leg - 0.25 >= -0.02 &&
              Time_Left_Leg - 0.55 <= 0.02)
     {
-        IK.solve_kick(0.0, Now_Param.Y.Default_Y_Right, Now_Param.Z.Default_Z_Right, 0.0, 0.0,
-                      Now_Param.Y.Default_Y_Left, Now_Param.Z.Default_Z_Left - 20.0, 0.0, Leg, IMU.pitch,
+        IK.solve_kick(
+                      // 오른발 목표 위치와 방향
+                      0.0, // X
+                      Now_Param.Y.Default_Y_Right, // Y 
+                      Now_Param.Z.Default_Z_Right, // Z
+                      0.0, // yaw 
+
+                      // 왼발 목표 위치와 방향
+                      0.0, // X
+                      Now_Param.Y.Default_Y_Left, // Y 
+                      Now_Param.Z.Default_Z_Left - 20.0, // Z
+                      0.0, // yaw
+
+                      // 지지발 -> 오른쪽 다리 ankle roll 계산에 필요한 인자들
+                      Leg, IMU.pitch,
                       Balance.Balance_Pitch_Pos_Target_imu, Balance.Balance_Pitch_Neg_Target_imu, IMU.roll,
-                      Now_Param.X.X, -10.0, true);
+                      Now_Param.X.X, 
+                      -10.0, 
+                      true);
+
         cout << "Kick!" << endl;
-        kick_time = true;
+
+        // kick 후 로봇의 상태
+        kick_time = true; // 
         kick_flag_ = false;
         kick_l_armed_ = false;
-        ik_1 = true;
+        ik_1 = true; // ik_1 = 준비 동작
         return;
     }
+
+    // 왼 다리를 뻗는 상태 :
     else if (ik_1 && kick_flag_msg_ == "left" && Time_Left_Leg - 0.55 >= -0.02 && Time_Left_Leg - 1.0 <= 0.02)
     {
         cout << "1" << endl;
         kick_time = false;
-        IK.solve_kick(0.0, Now_Param.Y.Default_Y_Right, Now_Param.Z.Default_Z_Right, 0.0, 150.0,
-                      Now_Param.Y.Default_Y_Left, Now_Param.Z.Default_Z_Left + 25.0, 0.0, Leg, IMU.pitch,
-                      Balance.Balance_Pitch_Pos_Target_imu, Balance.Balance_Pitch_Neg_Target_imu, IMU.roll,
-                      Now_Param.X.X, -10.0, true);
+        IK.solve_kick(
+            // 오른발 목표 위치와 방향
+            0.0, // X
+            Now_Param.Y.Default_Y_Right, // Y 
+            Now_Param.Z.Default_Z_Right, // Z
+            0.0, // yaw
+
+            // 왼발 목표 위치와 방향
+            150.0, // X
+            Now_Param.Y.Default_Y_Left, // Y 
+            Now_Param.Z.Default_Z_Left + 25.0, // Z 
+            0.0, // yaw
+            
+            // 지지발 -> 오른쪽 다리 ankle roll 계산에 필요한 인자들
+            Leg, IMU.pitch,
+            Balance.Balance_Pitch_Pos_Target_imu, Balance.Balance_Pitch_Neg_Target_imu, IMU.roll,
+            Now_Param.X.X, 
+            -10.0, 
+            true);
+
         cout << "Kick shoot!" << endl;
-        ik_2 = true;
+        ik_2 = true; // ik_2 = 킥 동작 완료 다음 복귀 동작 준비
         return;
     }
+
+
     else if (kick_flag_msg_ == "left" && ik_2)
     {
         cout << "2" << endl;
+
+        // 복귀 완료 처리
         if (ik_3 && fabs(Time_Left_Leg - 0.2) <= 0.02 && cycle_flag >= 2)
         {
             {
@@ -725,6 +775,8 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
             }
             return;
         }
+
+        // 복귀는 끝났지만 최종 종료 시점은 아님
         else if (ik_3)
             return;
         cout << "Kick return!" << endl;
@@ -735,6 +787,7 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
                       Now_Param.Y.Default_Y_Left, ez, 0.0, Leg, IMU.pitch, Balance.Balance_Pitch_Pos_Target_imu,
                       Balance.Balance_Pitch_Neg_Target_imu, IMU.roll, Now_Param.X.X, -10.0, true);
         kick_return_t += 0.01;
+        
         if (kick_return_t >= Kick_Return.get_duration())
         {
             kick_return_t = 0.0;
@@ -749,6 +802,7 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
         return;
     }
 
+    // right kick   
     else if ((kick_r_armed_ || kick_time) && kick_flag_msg_ == "right" && Time_Right_Leg - 0.25 >= -0.02 &&
              Time_Right_Leg - 0.55 <= 0.02)
     {
@@ -2194,6 +2248,8 @@ double IKwalk::Calc::MAF(double x)
     // sort(filter_data,filter_data+FILTERDATA);//
     return /*data[4];*/ average;
 }
+
+// kick_flag 콜백 함수
 void IKwalk::kick_flag_callback(const std_msgs::msg::String::SharedPtr msg)
 {
     if (msg->data != "left" && msg->data != "right")

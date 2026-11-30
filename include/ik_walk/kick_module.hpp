@@ -23,8 +23,8 @@ public:
   double get_duration() const;
 
 private:
-  foot_trajectory traj_x;
-  foot_trajectory traj_z;
+  foot_trajectory traj_x; // x 궤도
+  foot_trajectory traj_z; // z 궤도
   double duration_ = 0.0;
 };
 
