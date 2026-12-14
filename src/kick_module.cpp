@@ -52,6 +52,9 @@ stationary_kick_trajectory::target stationary_kick_trajectory::result(double ela
   // 계산에 사용할 시간, 0.0 <= t <= 1.4
   const double t = max(0.0, min(elapsed, get_duration()));
 
+  const double ready_end_time = kick_ready_duration;
+  const double kick_end_time = ready_end_time + kick_duration;
+  const double kick_return_time = kick_end_time + kick_return_duration;
 
   const auto smooth = [](double u) {
     u = max(0.0, min(u, 1.0)); // 진행률, 0.0 ~ 1.0
@@ -59,26 +62,26 @@ stationary_kick_trajectory::target stationary_kick_trajectory::result(double ela
   };
 
   // 준비 0.3초: 기본 자세에서 기존 킥 준비 좌표와 발목 기울기로 전환.
-  if (t < 0.3)
+  if (t < ready_end_time)
   {
-    const double s = smooth(t / 0.3);
+    const double s = smooth(t / ready_end_time);
     return {0.0, default_z_ - 20.0 * s, s};
   }
   // 슈팅 0.2초: 앞으로 뻗는 목표까지 중간 좌표를 만들어 보낸다.
-  if (t < 0.5)
+  if (t < kick_end_time)
   {
-    const double s = smooth((t - 0.3) / 0.2);
+    const double s = smooth((t - ready_end_time) / kick_duration);
     return {150.0 * s, default_z_ - 20.0 + 45.0 * s, 1.0};
   }
-  if (t < 1.1)
+  if (t < kick_return_time)
   {
     double x, z;
-    return_trajectory_.result(min(t - 0.5, return_trajectory_.get_duration()), x, z);
+    return_trajectory_.result(min(t - kick_end_time, return_trajectory_.get_duration()), x, z);
     return {x, z, 1.0};
   }
 
   // 복귀 후 0.3초: X=-10을 기본 X=0으로 옮기고 양발의 킥용 roll을 해제.
-  const double s = smooth((t - 1.1) / 0.3);
+  const double s = smooth((t - kick_return_time) / kick_return2init_duration);
   return {-10.0 * (1.0 - s), default_z_, 1.0 - s};
 }
 

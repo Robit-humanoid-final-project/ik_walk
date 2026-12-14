@@ -42,11 +42,16 @@ public:
 
   void generate(double default_z);
   target result(double elapsed);
-  double get_duration() const { return 1.4; }
+  double get_duration() const { return kick_ready_duration + kick_duration + kick_return_duration + kick_return2init_duration ; }
 
 private:
   double default_z_ = 0.0;
   kick_trajectory return_trajectory_;
+
+  double kick_ready_duration = 1.0;
+  double kick_duration = 0.5;
+  double kick_return_duration = 0.6;
+  double kick_return2init_duration = 0.3;
 };
 
 #endif
