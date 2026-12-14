@@ -48,10 +48,10 @@ private:
   double default_z_ = 0.0;
   kick_trajectory return_trajectory_;
 
-  double kick_ready_duration = 1.0;
-  double kick_duration = 0.5;
+  double kick_ready_duration = 1.5;
+  double kick_duration = 0.2;
   double kick_return_duration = 0.6;
-  double kick_return2init_duration = 0.3;
+  double kick_return2init_duration = 0.5;
 };
 
 #endif

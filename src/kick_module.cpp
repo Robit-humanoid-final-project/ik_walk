@@ -31,9 +31,9 @@ void kick_trajectory::generate_kick_trajectory(double z_start)
 {
   clear();
   put_point(0.0,  150.0, z_start + 25.0);
-  //put_point(0.1,   90.0, z_start + 25.0);
-  // put_point(0.2,   70.0, z_start + 25.0);
-  // put_point(0.3,   50.0, z_start + 25.0);
+  put_point(0.1,   90.0, z_start + 25.0);
+  put_point(0.2,   70.0, z_start + 25.0);
+  put_point(0.3,   50.0, z_start + 25.0);
   put_point(0.4,   50.0, z_start + 25.0);
   put_point(0.5,   10.0, z_start +  5.0);
   put_point(0.6,  -10.0, z_start       );
