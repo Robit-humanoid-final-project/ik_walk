@@ -1,4 +1,5 @@
 #include "kick_module.hpp"
+using namespace std;
 
 void kick_trajectory::put_point(double time, double x, double z,
                                 double vx, double vz,
@@ -25,7 +26,7 @@ double kick_trajectory::get_duration() const
   return duration_;
 }
 
-// 복귀 궤적
+// 일반 보행 상태에서 복귀 궤적 생성 함수
 void kick_trajectory::generate_kick_trajectory(double z_start)
 {
   clear();
@@ -39,6 +40,7 @@ void kick_trajectory::generate_kick_trajectory(double z_start)
   duration_ = 0.6;
 }
 
+// 정지 상태 킥 복귀 궤적 생성 함수
 void stationary_kick_trajectory::generate(double default_z)
 {
   default_z_ = default_z;
@@ -47,10 +49,13 @@ void stationary_kick_trajectory::generate(double default_z)
 
 stationary_kick_trajectory::target stationary_kick_trajectory::result(double elapsed)
 {
-  const double t = std::max(0.0, std::min(elapsed, get_duration()));
+  // 계산에 사용할 시간, 0.0 <= t <= 1.4
+  const double t = max(0.0, min(elapsed, get_duration()));
+
+
   const auto smooth = [](double u) {
-    u = std::max(0.0, std::min(u, 1.0));
-    return u * u * u * (10.0 + u * (-15.0 + 6.0 * u));
+    u = max(0.0, min(u, 1.0)); // 진행률, 0.0 ~ 1.0
+    return u * u * u * (10.0 + u * (-15.0 + 6.0 * u)); // 5차 보간 함수
   };
 
   // 준비 0.3초: 기본 자세에서 기존 킥 준비 좌표와 발목 기울기로 전환.
@@ -68,7 +73,7 @@ stationary_kick_trajectory::target stationary_kick_trajectory::result(double ela
   if (t < 1.1)
   {
     double x, z;
-    return_trajectory_.result(std::min(t - 0.5, return_trajectory_.get_duration()), x, z);
+    return_trajectory_.result(min(t - 0.5, return_trajectory_.get_duration()), x, z);
     return {x, z, 1.0};
   }
 

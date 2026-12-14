@@ -32,6 +32,7 @@ private:
 class stationary_kick_trajectory
 {
 public:
+  // 
   struct target
   {
     double x;

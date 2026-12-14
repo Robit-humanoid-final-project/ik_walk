@@ -271,20 +271,31 @@ bool IKwalk::run_stationary_kick()
         // 보행 중/시작 중/종료 중에는 기존 경로가 요청을 처리한다.
         if (!kick_flag_ || Now_Param.IK_Flag || Past_Param.IK_Flag || Start_Flag || End_Flag)
             return false;
+        // kick_flag -> true면 kick 요청이 있음, false면 kick 요청이 없음
+        // Now_Param.IK_Flag -> true면 로봇이 보행 상태, false면 로봇이 정지 상태
+        // Past_Param.IK_Flag -> true면 보행
+        // Start_Flag -> true면 로봇이 보행 시작 단계, false면 로봇의 시작 단계 아님
+        // End_Flag ->true면 로봇이 보행 종료 단계, false면 로봇이 보행 종료 단계 아님
 
         stationary_kick_left_ = (kick_flag_msg_ == "left");
+        // kick_flag_msg_가 left면 true, false면 right로 저장
+
         stationary_kick_pose_ = Now_Param;
         const double z = stationary_kick_left_ ? stationary_kick_pose_.Z.Default_Z_Left
                                                : stationary_kick_pose_.Z.Default_Z_Right;
+
         stationary_kick_trajectory_.generate(z);
         stationary_kick_start_ = std::chrono::steady_clock::now();
         stationary_kick_active_ = true;
+
+        // ========== 기존 보행 상태 정보 ========= 
         kick_flag_ = false;
         kick_time = false;
         ik_1 = ik_2 = ik_3 = false;
         kick_l_armed_ = kick_r_armed_ = false;
         kick_return_t = 0.0;
 
+        // ========== 기존 보행 보정 값 초기화 ======
         // 정지 중에는 일반 보행 PID가 갱신되지 않으므로 남은 보정값을 제거한다.
         IK.Compensate_Angle_Data = {};
         IK.Now_Balance_Theta = {};
@@ -292,25 +303,49 @@ bool IKwalk::run_stationary_kick()
         Imu_Balance.Roll_ADD_Angle = 0.0;
     }
 
+    // 킥 시작 후 시간 계산 = 현재 시간 - 킥 시작 시간
     const double elapsed = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - stationary_kick_start_).count();
-    const auto target = stationary_kick_trajectory_.result(elapsed);
-    const auto &pose = stationary_kick_pose_;
-    IK.solve_kick(stationary_kick_left_ ? 0.0 : target.x, pose.Y.Default_Y_Right,
-                  stationary_kick_left_ ? pose.Z.Default_Z_Right : target.z, 0.0,
-                  stationary_kick_left_ ? target.x : 0.0, pose.Y.Default_Y_Left,
-                  stationary_kick_left_ ? target.z : pose.Z.Default_Z_Left, 0.0,
-                  Leg, IMU.pitch, Balance.Balance_Pitch_Pos_Target_imu,
-                  Balance.Balance_Pitch_Neg_Target_imu, IMU.roll, 0.0, -10.0,
-                  stationary_kick_left_, false, target.roll_scale);
 
+
+    const auto target = stationary_kick_trajectory_.result(elapsed);
+
+    const auto &pose = stationary_kick_pose_;
+
+    IK.solve_kick(  
+                  // 오른발 X, Y, Z, YAW 
+                  stationary_kick_left_ ? 0.0 : target.x,
+                  pose.Y.Default_Y_Right,
+                  stationary_kick_left_ ? pose.Z.Default_Z_Right : target.z,
+                  0.0,
+
+                  // 왼발 X, Y, Z, YAW
+                  stationary_kick_left_ ? target.x : 0.0,
+                  pose.Y.Default_Y_Left,    
+                  stationary_kick_left_ ? target.z : pose.Z.Default_Z_Left, 
+                  0.0,
+
+                  Leg,
+                  IMU.pitch, 
+                  Balance.Balance_Pitch_Pos_Target_imu,
+                  Balance.Balance_Pitch_Neg_Target_imu, 
+                  IMU.roll, 
+                  0.0, -10.0,
+                  stationary_kick_left_, false, target.roll_scale
+                );
+
+    // 킥 완료
     if (elapsed >= stationary_kick_trajectory_.get_duration())
     {
         // 마지막 정지 목표까지 명령한 뒤 한 번만 완료 알림을 보낸다.
         stationary_kick_active_ = false;
+
+        // 완료 토픽
         std_msgs::msg::Bool done;
         done.data = true;
         kick_flag_pub_->publish(done);
+
+        // 
         if (kick_pending_)
         {
             kick_flag_msg_ = kick_flag_msg_pending;
