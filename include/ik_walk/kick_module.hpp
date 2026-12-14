@@ -28,4 +28,24 @@ private:
   double duration_ = 0.0;
 };
 
+// 정지 킥은 보행 위상 대신 독립적인 경과 시간으로 진행한다.
+class stationary_kick_trajectory
+{
+public:
+  struct target
+  {
+    double x;
+    double z;
+    double roll_scale;
+  };
+
+  void generate(double default_z);
+  target result(double elapsed);
+  double get_duration() const { return 1.4; }
+
+private:
+  double default_z_ = 0.0;
+  kick_trajectory return_trajectory_;
+};
+
 #endif

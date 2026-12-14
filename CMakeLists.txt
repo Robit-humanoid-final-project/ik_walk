@@ -65,4 +65,14 @@ install(DIRECTORY
   DESTINATION share/${PROJECT_NAME}
 )
 
+if(BUILD_TESTING)
+  enable_testing()
+  add_executable(stationary_kick_trajectory_test
+    tests/stationary_kick_trajectory_test.cpp
+    src/kick_module.cpp
+    src/walk_pattern.cpp
+  )
+  add_test(NAME stationary_kick_trajectory COMMAND stationary_kick_trajectory_test)
+endif()
+
 ament_package()

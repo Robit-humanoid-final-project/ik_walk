@@ -506,6 +506,13 @@ class IKwalk : public rclcpp::Node
     double kick_pending_start_time_ = -1.0;
     kick_trajectory Kick_Return;
     double kick_return_t = 0.0;
+    // 정지 킥 동안 일반 보행 명령을 막고, 시작 시의 기본 자세를 유지한다.
+    bool stationary_kick_active_ = false;
+    bool stationary_kick_left_ = false;
+    Walk_Param stationary_kick_pose_;
+    stationary_kick_trajectory stationary_kick_trajectory_;
+    std::chrono::steady_clock::time_point stationary_kick_start_;
+    bool run_stationary_kick();
     int cycle_flag = 0;
     bool acc_flag = false;
     int Entire_time_flag = -1;

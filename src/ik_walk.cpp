@@ -264,8 +264,70 @@ void IKwalk::get_parameters()
     IK.Now_Percentage_of_IK_Motor = IK.Past_Percentage_of_IK_Motor;
 }
 
+bool IKwalk::run_stationary_kick()
+{
+    if (!stationary_kick_active_)
+    {
+        // 보행 중/시작 중/종료 중에는 기존 경로가 요청을 처리한다.
+        if (!kick_flag_ || Now_Param.IK_Flag || Past_Param.IK_Flag || Start_Flag || End_Flag)
+            return false;
+
+        stationary_kick_left_ = (kick_flag_msg_ == "left");
+        stationary_kick_pose_ = Now_Param;
+        const double z = stationary_kick_left_ ? stationary_kick_pose_.Z.Default_Z_Left
+                                               : stationary_kick_pose_.Z.Default_Z_Right;
+        stationary_kick_trajectory_.generate(z);
+        stationary_kick_start_ = std::chrono::steady_clock::now();
+        stationary_kick_active_ = true;
+        kick_flag_ = false;
+        kick_time = false;
+        ik_1 = ik_2 = ik_3 = false;
+        kick_l_armed_ = kick_r_armed_ = false;
+        kick_return_t = 0.0;
+
+        // 정지 중에는 일반 보행 PID가 갱신되지 않으므로 남은 보정값을 제거한다.
+        IK.Compensate_Angle_Data = {};
+        IK.Now_Balance_Theta = {};
+        Imu_Balance.Pitch_ADD_Angle = 0.0;
+        Imu_Balance.Roll_ADD_Angle = 0.0;
+    }
+
+    const double elapsed = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - stationary_kick_start_).count();
+    const auto target = stationary_kick_trajectory_.result(elapsed);
+    const auto &pose = stationary_kick_pose_;
+    IK.solve_kick(stationary_kick_left_ ? 0.0 : target.x, pose.Y.Default_Y_Right,
+                  stationary_kick_left_ ? pose.Z.Default_Z_Right : target.z, 0.0,
+                  stationary_kick_left_ ? target.x : 0.0, pose.Y.Default_Y_Left,
+                  stationary_kick_left_ ? target.z : pose.Z.Default_Z_Left, 0.0,
+                  Leg, IMU.pitch, Balance.Balance_Pitch_Pos_Target_imu,
+                  Balance.Balance_Pitch_Neg_Target_imu, IMU.roll, 0.0, -10.0,
+                  stationary_kick_left_, false, target.roll_scale);
+
+    if (elapsed >= stationary_kick_trajectory_.get_duration())
+    {
+        // 마지막 정지 목표까지 명령한 뒤 한 번만 완료 알림을 보낸다.
+        stationary_kick_active_ = false;
+        std_msgs::msg::Bool done;
+        done.data = true;
+        kick_flag_pub_->publish(done);
+        if (kick_pending_)
+        {
+            kick_flag_msg_ = kick_flag_msg_pending;
+            kick_flag_ = true;
+            kick_pending_ = false;
+        }
+        // Start_Flag를 켜지 않는다. 별도 보행 요청이 없으면 정지 상태를 유지한다.
+    }
+    return true;
+}
+
 void IKwalk::timer_callback()
 {
+    // 정지 킥은 IK_Flag/Frequency와 무관하게 처리하고 보행 명령과 중복 발행하지 않는다.
+    if (run_stationary_kick())
+        return;
+
     imu_count++;
     static int Milli_Second = 0;
     Milli_Second++;
@@ -449,7 +511,7 @@ void IKwalk::Walk_Start_End(Walk_Param &Now_Param, Walk_Param &Past_Param)
         }
     }
 
-    // 보행 중 kick 토픽을 발행해야하는 이유(추후 정지 후 kick을 찰 수 있도록 조건 추가)
+    // 보행 중 킥은 Result_Pattern에서, 정지 킥은 run_stationary_kick에서 처리한다.
     // 시작, 종료 보행 조건 검사
     if (Now_Param.IK_Flag && (Start_Flag || End_Flag))
     {
@@ -2254,10 +2316,22 @@ void IKwalk::kick_flag_callback(const std_msgs::msg::String::SharedPtr msg)
 {
     if (msg->data != "left" && msg->data != "right")
         return;
+    // 완전히 정지했다면 남아 있는 보행 킥 상태와 관계없이 새 요청을 받는다.
+    if (!stationary_kick_active_ && !Now_Param.IK_Flag && !Past_Param.IK_Flag &&
+        !Start_Flag && !End_Flag)
+    {
+        kick_flag_ = true;
+        kick_flag_msg_ = msg->data;
+        kick_pending_ = false;
+        kick_pending_start_time_ = -1.0;
+        kick_pending_wait_cnt_ = 0;
+        return;
+    }
+
     if (kick_pending_)
         return;
 
-    if (kick_interval && (ik_1 || ik_2 || ik_3))
+    if (stationary_kick_active_ || (kick_interval && (ik_1 || ik_2 || ik_3)))
     {
         kick_pending_ = true;
         kick_flag_msg_pending = msg->data;

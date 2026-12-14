@@ -62,7 +62,8 @@ class IK_Solve : public rclcpp::Node
                double Waist_Yaw_deg = 0.0);
     void solve_kick(double pX_r, double pY_r, double pZ_r, double Yaw_R_deg, double pX_l, double pY_l, double pZ_l,
                     double Yaw_L_deg, int body, double Imu_pitch, double Imu_pos, double Imu_neg, double Imu_roll,
-                    double Now_X, double roll_deg, bool left_kick, bool waist_turn = false);
+                    double Now_X, double roll_deg, bool left_kick, bool waist_turn = false,
+                    double kick_roll_scale = 1.0);
     double ang2pos(double angle);
     void init_save();
     void motor_packet(int body, int limit);

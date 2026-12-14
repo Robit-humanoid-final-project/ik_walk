@@ -28,8 +28,8 @@ void IK_Solve::init_save()
         cout << "g_DXL_ID_Save_position[" << DXL_ID << "] = " << (g_DXL_ID_Save_position[DXL_ID] / 4) << endl;
     }
     // 22번 모터는 사용하지 않음
-    g_DXL_ID_position[22] = 2008;      // 512 * 4 + ang2pos(0);
-    g_DXL_ID_Save_position[22] = 2008; // 512 * 4 + ang2pos(0);
+    g_DXL_ID_position[22] = 2048;      // 512 * 4 + ang2pos(0);
+    g_DXL_ID_Save_position[22] = 2048; // 512 * 4 + ang2pos(0);
 }
 
 void IK_Solve::Balance_Control_Body_Upright(double Input_Data, double Robot_Z, double Time, double Rise_Condition,
@@ -447,13 +447,15 @@ void IK_Solve::solve(double pX_r, double pY_r, double pZ_r, double Yaw_R_deg, do
 }
 void IK_Solve::solve_kick(double pX_r, double pY_r, double pZ_r, double Yaw_R_deg, double pX_l, double pY_l,
                           double pZ_l, double Yaw_L_deg, int body, double Imu_pitch, double Imu_pos, double Imu_neg,
-                          double Imu_roll, double Now_X, double roll_deg, bool left_kick, bool waist_turn)
+                          double Imu_roll, double Now_X, double roll_deg, bool left_kick, bool waist_turn,
+                          double kick_roll_scale)
 {
     const double C2p = 45, L_1 = 140, L_2 = 140;
     double Yaw_L_rad = Yaw_L_deg * deg2rad, Yaw_R_rad = Yaw_R_deg * deg2rad;
     double left_roll_deg = 0.0, right_roll_deg = 0.0;
-    left_roll_deg = left_kick ? 8.0 : roll_deg;
-    right_roll_deg = left_kick ? -roll_deg : -8.0;
+    // 기본 배율 1은 기존 보행 킥 유지, 정지 킥은 0~1로 양발 기울기를 전환.
+    left_roll_deg = (left_kick ? 8.0 : roll_deg) * kick_roll_scale;
+    right_roll_deg = (left_kick ? -roll_deg : -8.0) * kick_roll_scale;
     double L_temp[4] = {0, 0, 0, 0};
     double L_Valid =
         (pX_l * pX_l + (pY_l - C2p) * (pY_l - C2p) + pZ_l * pZ_l - L_1 * L_1 - L_2 * L_2) / (2 * L_1 * L_2);
