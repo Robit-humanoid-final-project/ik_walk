@@ -330,7 +330,7 @@ bool IKwalk::run_stationary_kick()
                   Balance.Balance_Pitch_Pos_Target_imu,
                   Balance.Balance_Pitch_Neg_Target_imu, 
                   IMU.roll, 
-                  0.0, -10.0,
+                  0.0, -15.0, // kick 시 지자하는 발의 ankle roll
                   stationary_kick_left_, false, target.roll_scale
                 );
 
