@@ -49,7 +49,7 @@ void stationary_kick_trajectory::generate(double default_z)
 
 stationary_kick_trajectory::target stationary_kick_trajectory::result(double elapsed)
 {
-  // 계산에 사용할 시간, 0.0 <= t <= 1.4
+  // 계산에 사용할 시간, 0.0 <= t <= get_duration()
   const double t = max(0.0, min(elapsed, get_duration()));
 
   const double ready_end_time = kick_ready_duration;
@@ -66,6 +66,7 @@ stationary_kick_trajectory::target stationary_kick_trajectory::result(double ela
   {
     const double s = smooth(t / ready_end_time);
     return {0.0, default_z_ - 20.0 * s, s};
+    //       X              Z          roll 
   }
   // 슈팅 0.2초: 앞으로 뻗는 목표까지 중간 좌표를 만들어 보낸다.
   if (t < kick_end_time)
