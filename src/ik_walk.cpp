@@ -374,7 +374,7 @@ bool IKwalk::run_stationary_kick()
 void IKwalk::timer_callback()
 {   
     // 디버그용 함수 호출
-    publish_debug_state();
+    //publish_debug_state();
 
     // 정지 킥은 IK_Flag/Frequency와 무관하게 처리하고 보행 명령과 중복 발행하지 않는다.
     if (run_stationary_kick())
