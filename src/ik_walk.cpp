@@ -2,6 +2,7 @@
 #include "rclcpp/executors.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include <sstream>
+#include <cstdlib>
 
 std::shared_ptr<IKwalk> node;
 
@@ -51,7 +52,19 @@ void IKwalk::get_parameters()
 
     std::string addr;
     // ------------------------- work 파일 경로 ------------------------------- 
-    addr = "/home/robit/colcon_ws/src/tune_walk/work/1126tune_2";
+    //addr = "/home/robit/colcon_ws/src/tune_walk/work/1126tune_2";
+    addr = this->get_parameter("work_path").as_string();
+
+    // 파라미터 설정 여부 확인
+    if (addr.empty())
+    {
+        RCLCPP_ERROR( this->get_logger(), "work_path is empty. Check config/path.yaml");
+        std::exit(EXIT_FAILURE);
+    }
+
+    // 현재 사용하는 work 파일 경로 출력
+    RCLCPP_INFO(this->get_logger(), "Work file path: %s", addr.c_str());
+
     // ******************************************
 
     std::ifstream is(addr.c_str());

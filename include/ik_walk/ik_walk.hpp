@@ -65,6 +65,7 @@ class IKwalk : public rclcpp::Node
     explicit IKwalk(const std::string &node_name) : Node(node_name)
     {
         this->declare_parameter("qos_depth", 10);
+        this->declare_parameter<std::string>("work_path", "");
         rclcpp::QoS qos_profile(10);
         int8_t qos_depth = this->get_parameter("qos_depth").get_value<int8_t>();
         const auto QOS_RKL10V = rclcpp::QoS(rclcpp::KeepLast(qos_depth)).reliable().durability_volatile();
