@@ -479,6 +479,8 @@ class IKwalk : public rclcpp::Node
     rclcpp::Publisher<humanoid_interfaces::msg::IkLTCMsg>::SharedPtr Landing_Pub;
     rclcpp::Publisher<dynamixel_hardware_msgs::msg::DynamixelControlMsgs>::SharedPtr Motor_Pub;
     rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr kick_flag_pub_;
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr debug_state_pub_;
+    void publish_debug_state();
 
     std::shared_ptr<rclcpp::Subscription<humanoid_interfaces::msg::ImuMsg>> Imu_Sub;
     std::shared_ptr<rclcpp::Subscription<humanoid_interfaces::msg::Master2IkMsg>> Master2ik_Sub;
