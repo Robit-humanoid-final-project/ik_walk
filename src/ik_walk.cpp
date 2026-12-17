@@ -16,6 +16,7 @@ IKwalk::Calc Cal;
 
 IKwalk::Walk_Param Now_Param;
 IKwalk::Walk_Param Past_Param;
+static bool Auto_Entire_Time = true;
 
 IKwalk::Balancing Balance;
 
@@ -383,14 +384,17 @@ void IKwalk::timer_callback()
     imu_count++;
     static int Milli_Second = 0;
     Milli_Second++;
-    if (Entire_time_flag == 1)
-        Past_Param.Entire_Time -= 0.07;
-    else if (Entire_time_flag == 0)
-        Past_Param.Entire_Time += 0.07;
-    if (Past_Param.Entire_Time <= 43)
-        Past_Param.Entire_Time = 43;
-    else if (Past_Param.Entire_Time >= 50)
-        Past_Param.Entire_Time = 50;
+    if (Auto_Entire_Time)
+    {
+        if (Entire_time_flag == 1)
+            Past_Param.Entire_Time -= 0.07;
+        else if (Entire_time_flag == 0)
+            Past_Param.Entire_Time += 0.07;
+        if (Past_Param.Entire_Time <= 43)
+            Past_Param.Entire_Time = 43;
+        else if (Past_Param.Entire_Time >= 50)
+            Past_Param.Entire_Time = 50;
+    }
     if (Milli_Second >= Now_Param.Frequency)
     {
         Milli_Second = 0;
@@ -404,6 +408,9 @@ void IKwalk::timer_callback()
         if (Timer_Time >= Now_Param.Entire_Time)
         {
             Timer_Time = 0;
+            // 튜닝 주기는 현재 주기가 끝난 뒤 적용한다.
+            if (!Auto_Entire_Time)
+                Now_Param.Entire_Time = Past_Param.Entire_Time;
         }
         if (Timer_Time_Start >= Now_Param.Sink_Entire_Time)
         {
@@ -683,7 +690,8 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
 
     Time_Left_Leg_Start = Timer_Time_Start / Now_Param.Sink_Entire_Time;
 
-    Now_Param.Entire_Time = Past_Param.Entire_Time;
+    if (Auto_Entire_Time)
+        Now_Param.Entire_Time = Past_Param.Entire_Time;
 
     Time_Right_Leg = Timer_Time / Now_Param.Entire_Time + 0.5;
     Time_Left_Leg = Timer_Time / Now_Param.Entire_Time;
@@ -1900,6 +1908,7 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
 
 void IKwalk::master2ik_callback(const humanoid_interfaces::msg::Master2IkMsg::SharedPtr msg)
 {
+    Auto_Entire_Time = true; // /master2ik은 기존 자동 주기 조절을 사용한다.
     Past_Param.IK_Flag = msg->flag;
     //-----------X_Accel-----------//
     if (fabs(msg->x_length - Acc.check_old_x) >=
@@ -2040,7 +2049,11 @@ void IKwalk::imu_callback(const humanoid_interfaces::msg::ImuMsg::SharedPtr msg)
 void IKwalk::tune2ik_callback(const humanoid_interfaces::msg::Tune2IkMsg::SharedPtr msg)
 {
     Past_Param.IK_Flag = msg->ik_flag;
-    // Past_Param.Entire_Time = msg->entire_time;
+    if (std::isfinite(msg->entire_time) && msg->entire_time > 0.0)
+    {
+        Auto_Entire_Time = false;
+        Past_Param.Entire_Time = msg->entire_time;
+    }
     Past_Param.Frequency = msg->frequency;
     Balance.Ratio_Check_Flag = msg->ratio_check_flag;
 
