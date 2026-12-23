@@ -718,11 +718,12 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
         kick_time = false;
     }
 
-    if (kick_flag_ && kick_flag_msg_ == "left" && fabs(Time_Left_Leg - 0.25) < 0.05)
-        kick_l_armed_ = true;
+    // 보행 kick 조건 
+    //if (kick_flag_ && kick_flag_msg_ == "left" && fabs(Time_Left_Leg - 0.25) < 0.05)
+    //    kick_l_armed_ = true;
 
-    if (kick_flag_ && kick_flag_msg_ == "right" && fabs(Time_Right_Leg - 0.25) < 0.05)
-        kick_r_armed_ = true;
+    //if (kick_flag_ && kick_flag_msg_ == "right" && fabs(Time_Right_Leg - 0.25) < 0.05)
+    //    kick_r_armed_ = true;
 
     if (Balance.Ratio_Check_Flag == 1)
         Past_Param.Check_ratio.Ratio_Flag = 1;
@@ -2410,6 +2411,8 @@ void IKwalk::kick_flag_callback(const std_msgs::msg::String::SharedPtr msg)
         return;
     }
 
+    // 보행 kick
+    /*
     if (kick_pending_)
         return;
 
@@ -2423,4 +2426,5 @@ void IKwalk::kick_flag_callback(const std_msgs::msg::String::SharedPtr msg)
         kick_flag_ = true;
         kick_flag_msg_ = msg->data;
     }
+    */
 }
