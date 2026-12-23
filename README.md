@@ -5,8 +5,10 @@ ik_walk with ros2
 #실행 방법
 
 ```
-cd ~/colcon_ws
-colcon build --packages-select ik_walk
+cd ~/dohun_ws
+source /opt/ros/jazzy/setup.bash
+colcon build --packages-up-to ik_walk
 source install/setup.bash
-ros2 run ik_walk ik_walk
+
+ros2 launch ik_walk ik_walk.launch.py
 ```
