@@ -1553,6 +1553,7 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
 
         double external_yaw_cmd = fabs(Past_Param.Yaw_R.Yaw) + fabs(Past_Param.Yaw_L.Yaw);
 
+        /*
         if (move_cmd > 0.01 && external_yaw_cmd < 0.01)
         {
             Adjust.desire_yaw = first_yaw;
@@ -1590,6 +1591,7 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
                       << " NowY=" << Now_Param.Y.Side << " NowYawR=" << Now_Param.Yaw_R.Yaw
                       << " NowYawL=" << Now_Param.Yaw_L.Yaw << std::endl;
         }
+        */
 
         // 마스터에서 공 보정시에 Side와 Yaw를 동시에 줄 때 공 주위로 돌도록(즉, Yaw가 내회전)
         if ((Now_Param.Y.Side != 0 && Now_Param.Yaw_R.Yaw != 0))
