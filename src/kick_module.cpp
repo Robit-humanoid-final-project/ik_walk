@@ -36,8 +36,8 @@ void kick_trajectory::generate_kick_trajectory(double z_start)
   put_point(0.3,   50.0, z_start + 25.0);
   put_point(0.4,   50.0, z_start + 25.0);
   put_point(0.5,   10.0, z_start +  5.0);
-  put_point(0.6,  -10.0, z_start       );
-  duration_ = 0.6;
+  //put_point(0.6,  -10.0, z_start       );
+  duration_ = 0.5;
 }
 
 // 정지 상태 킥 복귀 궤적 생성 함수

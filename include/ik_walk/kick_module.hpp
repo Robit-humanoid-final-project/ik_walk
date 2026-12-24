@@ -50,8 +50,8 @@ private:
 
   double kick_ready_duration = 1.5;
   double kick_duration = 0.2;
-  double kick_return_duration = 0.6;
-  double kick_return2init_duration = 0.5;
+  double kick_return_duration = 0.5;
+  double kick_return2init_duration = 0.2;
 };
 
 #endif
