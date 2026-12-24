@@ -115,6 +115,9 @@ void IKwalk::get_parameters()
     is >> Past_Param.X.Tuning_X;
     is >> Past_Param.Y.Tuning_Side;
     is >> Past_Param.Yaw_R.Tuning_Yaw;
+    Past_Param.Yaw_L.Tuning_Yaw = Past_Param.Yaw_R.Tuning_Yaw;
+    Now_Param.Yaw_R.Tuning_Yaw = Past_Param.Yaw_R.Tuning_Yaw;
+    Now_Param.Yaw_L.Tuning_Yaw = Past_Param.Yaw_L.Tuning_Yaw;
 
     is >> Balance.Balance_Value_0;
     is >> Balance.Balance_Pitch_GP;
@@ -758,8 +761,11 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
         Now_Param.Z.Rise_Leg_Right = Past_Param.Z.Rise_Leg_Right;
         Now_Param.Z.Rise_Leg_Left = Past_Param.Z.Rise_Leg_Left;
         Now_Param.X = Past_Param.X;
-        Now_Param.Yaw_R = Past_Param.Yaw_R;
-        Now_Param.Yaw_L = Past_Param.Yaw_L;
+        if (Acc.accel_pos_z_cnt < 0 && Acc.accel_neg_z_cnt < 0)
+        {
+            Now_Param.Yaw_R.Yaw = Past_Param.Yaw_R.Yaw;
+            Now_Param.Yaw_L.Yaw = Past_Param.Yaw_L.Yaw;
+        }
         Now_Param.Yaw_R.Tuning_Yaw = Past_Param.Yaw_R.Tuning_Yaw;
         Now_Param.Yaw_L.Tuning_Yaw = Past_Param.Yaw_L.Tuning_Yaw;
 
@@ -771,9 +777,9 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
             Acc.accel_pos_y_cnt++;
         if (Acc.accel_neg_y_cnt >= 0 && Acc.accel_neg_y_cnt <= Acc.accel_neg_y_num)
             Acc.accel_neg_y_cnt++;
-        if (Acc.accel_pos_z_cnt >= 0 && Acc.accel_pos_z_cnt <= Acc.accel_pos_z_num)
+        if (Acc.accel_pos_z_cnt >= 0 && Acc.accel_pos_z_cnt < Acc.accel_pos_z_num)
             Acc.accel_pos_z_cnt++;
-        if (Acc.accel_neg_z_cnt >= 0 && Acc.accel_neg_z_cnt <= Acc.accel_neg_z_num)
+        if (Acc.accel_neg_z_cnt >= 0 && Acc.accel_neg_z_cnt < Acc.accel_neg_z_num)
             Acc.accel_neg_z_cnt++;
     }
 
@@ -1062,8 +1068,13 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
 
         Now_Param.X = Past_Param.X;
         Now_Param.Y = Past_Param.Y;
-        Now_Param.Yaw_R = Past_Param.Yaw_R;
-        Now_Param.Yaw_L = Past_Param.Yaw_L;
+        if (Acc.accel_pos_z_cnt < 0 && Acc.accel_neg_z_cnt < 0)
+        {
+            Now_Param.Yaw_R.Yaw = Past_Param.Yaw_R.Yaw;
+            Now_Param.Yaw_L.Yaw = Past_Param.Yaw_L.Yaw;
+        }
+        Now_Param.Yaw_R.Tuning_Yaw = Past_Param.Yaw_R.Tuning_Yaw;
+        Now_Param.Yaw_L.Tuning_Yaw = Past_Param.Yaw_L.Tuning_Yaw;
 
         if (Now_Param.X.X != Past_Param.X.X)
         {
@@ -1123,6 +1134,14 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
             Yaw_L_Change = false;
             Yaw_R_Change = false;
         }
+    }
+
+    if (Acc.accel_pos_z_cnt >= 0 || Acc.accel_neg_z_cnt >= 0)
+    {
+        Yaw_L_Change = false;
+        Yaw_R_Change = false;
+        Time_Yaw_L = 0.0;
+        Time_Yaw_R = 0.0;
     }
 
     if (Side_Change)
@@ -1217,6 +1236,8 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
             Acc.accel_pos_y_cnt = 0;
         if (Acc.accel_pos_z_cnt != -1)
             Acc.accel_pos_z_cnt = 0;
+        if (Acc.accel_neg_z_cnt != -1)
+            Acc.accel_neg_z_cnt = 0;
 
         Normal_first_Flag = true;
 
@@ -1257,6 +1278,7 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
         Acc.accel_neg_x_cnt = -1;
         Acc.accel_pos_y_cnt = -1;
         Acc.accel_pos_z_cnt = -1;
+        Acc.accel_neg_z_cnt = -1;
 
         // RIGHT-------------------------------------------------------------------------------------
         Kinetic_X_R = Now_Param.X.Default_X_Right;
@@ -1309,17 +1331,15 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
         }
         if ((Acc.accel_pos_z_cnt >= 0 && Acc.accel_pos_z_cnt <= Acc.accel_pos_z_num) && (Acc.accel_neg_z_cnt == -1))
         {
-            Now_Param.Yaw_R.Yaw =
-                Acc.step_acc_func(Acc.basic_z, Acc.accel_pos_z, Acc.accel_pos_z_num, Acc.accel_pos_z_cnt);
-            Now_Param.Yaw_L.Yaw =
-                Acc.step_acc_func(Acc.basic_z, Acc.accel_pos_z, Acc.accel_pos_z_num, Acc.accel_pos_z_cnt);
+            const double yaw = Acc.step_acc_func(Acc.basic_z, Acc.accel_pos_z, Acc.accel_pos_z_num, Acc.accel_pos_z_cnt);
+            Now_Param.Yaw_R.Yaw = yaw;
+            Now_Param.Yaw_L.Yaw = yaw;
         }
         if ((Acc.accel_neg_z_cnt >= 0 && Acc.accel_neg_z_cnt <= Acc.accel_neg_z_num) && (Acc.accel_pos_z_cnt == -1))
         {
-            Now_Param.Yaw_R.Yaw =
-                Acc.step_acc_func(Acc.basic_z, Acc.accel_neg_z, Acc.accel_neg_z_num, Acc.accel_neg_z_cnt);
-            Now_Param.Yaw_L.Yaw =
-                Acc.step_acc_func(Acc.basic_z, Acc.accel_neg_z, Acc.accel_neg_z_num, Acc.accel_neg_z_cnt);
+            const double yaw = Acc.step_acc_func(Acc.basic_z, Acc.accel_neg_z, Acc.accel_neg_z_num, Acc.accel_neg_z_cnt);
+            Now_Param.Yaw_R.Yaw = yaw;
+            Now_Param.Yaw_L.Yaw = yaw;
         }
 
         // 외란에 대한 단계적 회복(감속구간>제어구간>회복구간)
@@ -1594,40 +1614,19 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
         }
         */
 
-        // 마스터에서 공 보정시에 Side와 Yaw를 동시에 줄 때 공 주위로 돌도록(즉, Yaw가 내회전)
-        if ((Now_Param.Y.Side != 0 && Now_Param.Yaw_R.Yaw != 0))
+        if ((Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw) >= 0)
         {
-            if ((Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw) >= 0)
-            {
-                Kinetic_Yaw_R =
-                    +Turn_Pattern.result(Time_Right_Leg) * (Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw);
-                Kinetic_Yaw_L =
-                    -Turn_Pattern.result(Time_Right_Leg) * (Now_Param.Yaw_L.Tuning_Yaw + Now_Param.Yaw_L.Yaw);
-            }
-            else if ((Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw) < 0)
-            {
-                Kinetic_Yaw_R =
-                    -Turn_Pattern.result(Time_Left_Leg) * (Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw);
-                Kinetic_Yaw_L =
-                    +Turn_Pattern.result(Time_Left_Leg) * (Now_Param.Yaw_L.Tuning_Yaw + Now_Param.Yaw_L.Yaw);
-            }
+            Kinetic_Yaw_R = -Turn_Pattern.result(Time_Left_Leg) *
+                            (Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw + Adjust.Yaw_gain);
+            Kinetic_Yaw_L = +Turn_Pattern.result(Time_Left_Leg) *
+                            (Now_Param.Yaw_L.Tuning_Yaw + Now_Param.Yaw_L.Yaw + Adjust.Yaw_gain);
         }
         else
         {
-            if ((Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw) >= 0)
-            {
-                Kinetic_Yaw_R = -Turn_Pattern.result(Time_Left_Leg) *
-                                (Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw + Adjust.Yaw_gain);
-                Kinetic_Yaw_L = +Turn_Pattern.result(Time_Left_Leg) *
-                                (Now_Param.Yaw_L.Tuning_Yaw + Now_Param.Yaw_L.Yaw + Adjust.Yaw_gain);
-            }
-            else if ((Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw) < 0)
-            {
-                Kinetic_Yaw_R = +Turn_Pattern.result(Time_Right_Leg) *
-                                (Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw + Adjust.Yaw_gain);
-                Kinetic_Yaw_L = -Turn_Pattern.result(Time_Right_Leg) *
-                                (Now_Param.Yaw_L.Tuning_Yaw + Now_Param.Yaw_L.Yaw + Adjust.Yaw_gain);
-            }
+            Kinetic_Yaw_R = +Turn_Pattern.result(Time_Right_Leg) *
+                            (Now_Param.Yaw_R.Tuning_Yaw + Now_Param.Yaw_R.Yaw + Adjust.Yaw_gain);
+            Kinetic_Yaw_L = -Turn_Pattern.result(Time_Right_Leg) *
+                            (Now_Param.Yaw_L.Tuning_Yaw + Now_Param.Yaw_L.Yaw + Adjust.Yaw_gain);
         }
 
         if (Time_Right_Leg <= 0.02)
@@ -1974,47 +1973,44 @@ void IKwalk::master2ik_callback(const humanoid_interfaces::msg::Master2IkMsg::Sh
         Entire_time_flag = 0;
 
     //---------Z(Yaw)_Accel---------//
-    if (fabs(msg->yaw - Acc.check_old_z) >=
-        3) // z 값 : 제자리 회전 값이 3 보다 크다 >> 유의미 하게 큰 YAW 값을 수신 받음
+    const double yaw_target = std::clamp(msg->yaw, -static_cast<double>(YAW_LIMIT), static_cast<double>(YAW_LIMIT));
+    const bool yaw_ramp_positive = Acc.accel_pos_z_cnt >= 0 && Acc.accel_pos_z_cnt <= Acc.accel_pos_z_num;
+    const bool yaw_ramp_negative = Acc.accel_neg_z_cnt >= 0 && Acc.accel_neg_z_cnt <= Acc.accel_neg_z_num;
+    const bool yaw_reversed = (yaw_ramp_positive && yaw_target <= Acc.basic_z) ||
+                              (yaw_ramp_negative && yaw_target >= Acc.basic_z);
+    if (fabs(yaw_target - Acc.check_old_z) >= 3.0 || yaw_reversed)
     {
-        Acc.check_old_z = msg->yaw;
         Acc.basic_z = Now_Param.Yaw_R.Yaw;
-        Acc.accel_pos_z = msg->yaw - Now_Param.Yaw_R.Yaw;
-
-        if (msg->yaw - Now_Param.Yaw_R.Yaw >= 0) // 좌측으로의 회전
+        const double delta = yaw_target - Acc.basic_z;
+        if (delta > 0.0)
         {
-            Acc.accel_pos_z = msg->yaw - Now_Param.Yaw_R.Yaw;
+            Acc.accel_pos_z = delta;
             Acc.accel_pos_z_cnt = 0;
             Acc.accel_neg_z_cnt = -1;
         }
-        else
+        else if (delta < 0.0)
         {
-            Acc.accel_neg_z = msg->yaw - Now_Param.Yaw_R.Yaw;
+            Acc.accel_neg_z = delta;
             Acc.accel_pos_z_cnt = -1;
             Acc.accel_neg_z_cnt = 0;
         }
-        Past_Param.Yaw_R.Yaw = msg->yaw;
-
-        if (msg->yaw - Now_Param.Yaw_L.Yaw >= 0)
+        else
         {
-            Acc.accel_pos_z = msg->yaw - Now_Param.Yaw_L.Yaw;
-            Acc.accel_pos_z_cnt = 0;
+            Acc.accel_pos_z_cnt = -1;
             Acc.accel_neg_z_cnt = -1;
         }
-        else
-        {
-            Acc.accel_neg_z = msg->yaw - Now_Param.Yaw_L.Yaw;
-            Acc.accel_pos_z_cnt = -1;
-            Acc.accel_neg_z_cnt = 0;
-        }
-        Past_Param.Yaw_L.Yaw = msg->yaw;
     }
-    else
+    else if (yaw_ramp_positive)
     {
-        Acc.check_old_z = msg->yaw;
-        Past_Param.Yaw_R.Yaw = msg->yaw;
-        Past_Param.Yaw_L.Yaw = msg->yaw;
+        Acc.accel_pos_z = yaw_target - Acc.basic_z;
     }
+    else if (yaw_ramp_negative)
+    {
+        Acc.accel_neg_z = yaw_target - Acc.basic_z;
+    }
+    Acc.check_old_z = yaw_target;
+    Past_Param.Yaw_R.Yaw = yaw_target;
+    Past_Param.Yaw_L.Yaw = yaw_target;
 
     if (Past_Param.X.X >= X_LIMIT)
         Past_Param.X.X = X_LIMIT;
@@ -2026,15 +2022,6 @@ void IKwalk::master2ik_callback(const humanoid_interfaces::msg::Master2IkMsg::Sh
     else if (Past_Param.Y.Side <= -Y_LIMIT)
         Past_Param.Y.Side = -Y_LIMIT;
 
-    if (Past_Param.Yaw_R.Yaw >= YAW_LIMIT)
-        Past_Param.Yaw_R.Yaw = YAW_LIMIT;
-    else if (Past_Param.Yaw_R.Yaw <= -YAW_LIMIT)
-        Past_Param.Yaw_R.Yaw = -YAW_LIMIT;
-
-    if (Past_Param.Yaw_L.Yaw >= YAW_LIMIT)
-        Past_Param.Yaw_L.Yaw = YAW_LIMIT;
-    else if (Past_Param.Yaw_L.Yaw <= -YAW_LIMIT)
-        Past_Param.Yaw_L.Yaw = -YAW_LIMIT;
 }
 
 void IKwalk::imu_callback(const humanoid_interfaces::msg::ImuMsg::SharedPtr msg)
