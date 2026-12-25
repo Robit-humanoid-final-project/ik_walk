@@ -38,7 +38,10 @@ using namespace std;
 class IK_Solve : public rclcpp::Node
 {
   public:
-    int vel;
+    int vel = 0;
+    bool use_pinocchio = true;
+    bool faulted() const { return fault_; }
+    double profile_velocity = 0.0;
     IK_Solve() : Node("ik_solve")
     {
 
@@ -164,7 +167,12 @@ class IK_Solve : public rclcpp::Node
     bool kick_reached = false;
 
   private:
-    std::atomic_bool motor_publish_enabled_{true};
+    std::atomic_bool motor_publish_enabled_{false};
+    bool fault_ = false;
+    void fail(const char *reason);
+    bool solve_pinocchio(double xr, double yr, double zr, double yaw_r,
+                         double xl, double yl, double zl, double yaw_l,
+                         double roll_r, double roll_l);
     std::shared_ptr<rclcpp::Subscription<humanoid_interfaces::msg::Tune2IkMsg>> Tune2ik_Sub;
 
     std::mutex pub_mutex;

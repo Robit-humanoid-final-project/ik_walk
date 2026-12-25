@@ -1,5 +1,40 @@
 #include "solve_kinematics.hpp"
 #include "ik_walk.hpp"
+#include "pinocchio_solver.hpp"
+
+void IK_Solve::fail(const char *reason)
+{
+    if (!fault_)
+        RCLCPP_ERROR(get_logger(), "%s. Motor commands inhibited until restart.", reason);
+    fault_ = true;
+    set_motor_publish_enabled(false);
+}
+
+bool IK_Solve::solve_pinocchio(double xr, double yr, double zr, double yaw_r,
+                               double xl, double yl, double zl, double yaw_l,
+                               double roll_r, double roll_l)
+{
+    if (!ik_walk_pinocchio::solve(xr, yr, zr, yaw_r, xl, yl, zl, yaw_l,
+                                 roll_r, roll_l, InvLegAngle))
+    {
+        RCLCPP_ERROR(get_logger(), "IK target R=(%.2f, %.2f, %.2f) L=(%.2f, %.2f, %.2f)",
+                 xr, yr, zr, xl, yl, zl);
+        fail("Pinocchio IK failed");
+        return false;
+    }
+    // URDF limits in InvLegAngle order (ankle pitch precedes ankle roll).
+    constexpr double max_deg[] = {90, 45, 90, 90, 60, 45};
+    for (int i = 0; i < 12; ++i)
+    {
+        if (std::abs(InvLegAngle[i]) > max_deg[i % 6] * deg2rad)
+        {
+            RCLCPP_ERROR(get_logger(), "Leg angle %d outside limit: %.3f rad", i, InvLegAngle[i]);
+            fail("Pinocchio joint limit");
+            return false;
+        }
+    }
+    return true;
+}
 
 extern IK_imu_pos_control Imu_Balance;
 
@@ -175,61 +210,74 @@ void IK_Solve::solve(double pX_r, double pY_r, double pZ_r, double Yaw_R_deg, do
     // humanoid_interfaces::msg::IkAngleSimMsg Position_Info;
     /////////////////////////////////  Solve Start  //////////////////////////////////
 
-    const double C2p = 45, L_1 = 140,
-                 L_2 = 140; // C2p(Center to pelvis) = 중심에서 roll 축까지의 길이, L_1,2 = 링크 위 아래 길이
-    double Yaw_L_rad = (double)(Yaw_L_deg * deg2rad), Yaw_R_rad = (double)(Yaw_R_deg * deg2rad);
+    if (fault_) return;
+    if (use_pinocchio)
+    {
+        if (!solve_pinocchio(pX_r, pY_r, pZ_r, Yaw_R_deg, pX_l, pY_l, pZ_l, Yaw_L_deg,
+                             0.0, 0.0))
+            return;
+    }
+    else
+    {
+        const double C2p = 45, L_1 = 140,
+                     L_2 = 140; // C2p(Center to pelvis) = 중심에서 roll 축까지의 길이, L_1,2 = 링크 위 아래 길이
+        double Yaw_L_rad = (double)(Yaw_L_deg * deg2rad), Yaw_R_rad = (double)(Yaw_R_deg * deg2rad);
 
-    // 왼다리 역기구학(왼다리 모터의
-    // 각도)------------------------------------------------------------------------------------------
-    double L_temp[4] = {0, 0, 0, 0};
-    double L_Valid =
-        (double)(((pX_l * pX_l) + ((pY_l - C2p) * (pY_l - C2p)) + ((pZ_l) * (pZ_l)) - (L_1 * L_1) - (L_2 * L_2)) /
-                 (2 * L_1 * L_2)); // 제 2 cos법칙 이용
+        // 왼다리 역기구학(왼다리 모터의
+        // 각도)------------------------------------------------------------------------------------------
+        double L_temp[4] = {0, 0, 0, 0};
+        double L_Valid =
+            (double)(((pX_l * pX_l) + ((pY_l - C2p) * (pY_l - C2p)) + ((pZ_l) * (pZ_l)) - (L_1 * L_1) - (L_2 * L_2)) /
+                     (2 * L_1 * L_2)); // 제 2 cos법칙 이용
 
-    InvLegAngle[0] = Yaw_L_rad;
-    InvLegAngle[3] = (double)acos(L_Valid);
-    InvLegAngle[1] = (double)(atan2(pZ_l, -pX_l * (double)sin(Yaw_L_rad) + (pY_l - C2p) * (double)cos(Yaw_L_rad)));
+        InvLegAngle[0] = Yaw_L_rad;
+        InvLegAngle[3] = (double)acos(L_Valid);
+        InvLegAngle[1] = (double)(atan2(pZ_l, -pX_l * (double)sin(Yaw_L_rad) + (pY_l - C2p) * (double)cos(Yaw_L_rad)));
 
-    L_temp[0] = (double)(-L_2 * sin(InvLegAngle[3]));
-    L_temp[1] = (double)(L_1 + L_2 * cos(InvLegAngle[3]));
-    L_temp[2] = (double)(pX_l * cos(Yaw_L_rad) + (pY_l - C2p) * sin(Yaw_L_rad));
-    L_temp[3] = (double)(-pX_l * sin(Yaw_L_rad) * cos(InvLegAngle[1]) +
-                         (pY_l - C2p) * cos(Yaw_L_rad) * cos(InvLegAngle[1]) + pZ_l * sin(InvLegAngle[1]));
+        L_temp[0] = (double)(-L_2 * sin(InvLegAngle[3]));
+        L_temp[1] = (double)(L_1 + L_2 * cos(InvLegAngle[3]));
+        L_temp[2] = (double)(pX_l * cos(Yaw_L_rad) + (pY_l - C2p) * sin(Yaw_L_rad));
+        L_temp[3] = (double)(-pX_l * sin(Yaw_L_rad) * cos(InvLegAngle[1]) +
+                             (pY_l - C2p) * cos(Yaw_L_rad) * cos(InvLegAngle[1]) + pZ_l * sin(InvLegAngle[1]));
 
-    L_Valid =
-        (double)((L_temp[0] * L_temp[3] - L_temp[1] * L_temp[2]) / (L_temp[0] * L_temp[0] + L_temp[1] * L_temp[1]));
+        L_Valid =
+            (double)((L_temp[0] * L_temp[3] - L_temp[1] * L_temp[2]) / (L_temp[0] * L_temp[0] + L_temp[1] * L_temp[1]));
 
-    InvLegAngle[2] = (double)asin(L_Valid);
-    InvLegAngle[1] = (double)(InvLegAngle[1] + (PI / 2.0));
+        InvLegAngle[2] = (double)asin(L_Valid);
+        InvLegAngle[1] = (double)(InvLegAngle[1] + (PI / 2.0));
 
-    InvLegAngle[4] = -(InvLegAngle[3] + InvLegAngle[2]);
-    InvLegAngle[5] = (1.0 * InvLegAngle[1]);
+        InvLegAngle[4] = -(InvLegAngle[3] + InvLegAngle[2]);
+        InvLegAngle[5] = (1.0 * InvLegAngle[1]);
 
-    // 오른다리 역기구학(오른다리 모터의
-    // 각도)--------------------------------------------------------------------------------------
-    double R_temp[4] = {0, 0, 0, 0};
-    double R_Valid =
-        (double)(((pX_r * pX_r) + ((pY_r + C2p) * (pY_r + C2p)) + ((pZ_r) * (pZ_r)) - (L_1 * L_1) - (L_2 * L_2)) /
-                 (2 * L_1 * L_2)); // 제 2 cos법칙 이용
+        // 오른다리 역기구학(오른다리 모터의
+        // 각도)--------------------------------------------------------------------------------------
+        double R_temp[4] = {0, 0, 0, 0};
+        double R_Valid =
+            (double)(((pX_r * pX_r) + ((pY_r + C2p) * (pY_r + C2p)) + ((pZ_r) * (pZ_r)) - (L_1 * L_1) - (L_2 * L_2)) /
+                     (2 * L_1 * L_2)); // 제 2 cos법칙 이용
 
-    InvLegAngle[6] = Yaw_R_rad;
-    InvLegAngle[9] = (double)acos(R_Valid);
-    InvLegAngle[7] = (double)(atan2(pZ_r, -pX_r * (double)sin(Yaw_R_rad) + (C2p + pY_r) * (double)cos(Yaw_R_rad)));
+        InvLegAngle[6] = Yaw_R_rad;
+        InvLegAngle[9] = (double)acos(R_Valid);
+        InvLegAngle[7] = (double)(atan2(pZ_r, -pX_r * (double)sin(Yaw_R_rad) + (C2p + pY_r) * (double)cos(Yaw_R_rad)));
 
-    R_temp[0] = (double)(-L_2 * sin(InvLegAngle[9]));
-    R_temp[1] = (double)(L_1 + L_2 * cos(InvLegAngle[9]));
-    R_temp[2] = (double)(pX_r * cos(Yaw_R_rad) + (pY_r + C2p) * sin(Yaw_R_rad));
-    R_temp[3] = (double)(-pX_r * sin(Yaw_R_rad) * cos(InvLegAngle[7]) +
-                         (pY_r + C2p) * cos(Yaw_R_rad) * cos(InvLegAngle[7]) + pZ_r * sin(InvLegAngle[7]));
+        R_temp[0] = (double)(-L_2 * sin(InvLegAngle[9]));
+        R_temp[1] = (double)(L_1 + L_2 * cos(InvLegAngle[9]));
+        R_temp[2] = (double)(pX_r * cos(Yaw_R_rad) + (pY_r + C2p) * sin(Yaw_R_rad));
+        R_temp[3] = (double)(-pX_r * sin(Yaw_R_rad) * cos(InvLegAngle[7]) +
+                             (pY_r + C2p) * cos(Yaw_R_rad) * cos(InvLegAngle[7]) + pZ_r * sin(InvLegAngle[7]));
 
-    R_Valid =
-        (double)((R_temp[0] * R_temp[3] - R_temp[1] * R_temp[2]) / (R_temp[0] * R_temp[0] + R_temp[1] * R_temp[1]));
+        R_Valid =
+            (double)((R_temp[0] * R_temp[3] - R_temp[1] * R_temp[2]) / (R_temp[0] * R_temp[0] + R_temp[1] * R_temp[1]));
 
-    InvLegAngle[8] = (double)asin(R_Valid);
-    InvLegAngle[7] = (double)(InvLegAngle[7] + (PI / 2.0));
+        InvLegAngle[8] = (double)asin(R_Valid);
+        InvLegAngle[7] = (double)(InvLegAngle[7] + (PI / 2.0));
 
-    InvLegAngle[10] = -(InvLegAngle[9] + InvLegAngle[8]);
-    InvLegAngle[11] = (1.0 * InvLegAngle[7]);
+        InvLegAngle[10] = -(InvLegAngle[9] + InvLegAngle[8]);
+        InvLegAngle[11] = (1.0 * InvLegAngle[7]);
+    }
+    for (double angle : InvLegAngle)
+        if (!std::isfinite(angle))
+            return fail("Non-finite leg angle");
 
     for (int i = 0; i < 23; i++)
     {
@@ -450,53 +498,66 @@ void IK_Solve::solve_kick(double pX_r, double pY_r, double pZ_r, double Yaw_R_de
                           double Imu_roll, double Now_X, double roll_deg, bool left_kick, bool waist_turn,
                           double kick_roll_scale)
 {
-    const double C2p = 45, L_1 = 140, L_2 = 140;
-    double Yaw_L_rad = Yaw_L_deg * deg2rad, Yaw_R_rad = Yaw_R_deg * deg2rad;
     double left_roll_deg = 0.0, right_roll_deg = 0.0;
     // 기본 배율 1은 기존 보행 킥 유지, 정지 킥은 0~1로 양발 기울기를 전환.
     left_roll_deg = (left_kick ? 8.0 : roll_deg) * kick_roll_scale;
     right_roll_deg = (left_kick ? -roll_deg : -8.0) * kick_roll_scale;
-    double L_temp[4] = {0, 0, 0, 0};
-    double L_Valid =
-        (pX_l * pX_l + (pY_l - C2p) * (pY_l - C2p) + pZ_l * pZ_l - L_1 * L_1 - L_2 * L_2) / (2 * L_1 * L_2);
+    if (fault_) return;
+    if (use_pinocchio)
+    {
+        if (!solve_pinocchio(pX_r, pY_r, pZ_r, Yaw_R_deg, pX_l, pY_l, pZ_l, Yaw_L_deg,
+                             right_roll_deg, left_roll_deg))
+            return;
+    }
+    else
+    {
+        const double C2p = 45, L_1 = 140, L_2 = 140;
+        double Yaw_L_rad = Yaw_L_deg * deg2rad, Yaw_R_rad = Yaw_R_deg * deg2rad;
+        double L_temp[4] = {0, 0, 0, 0};
+        double L_Valid =
+            (pX_l * pX_l + (pY_l - C2p) * (pY_l - C2p) + pZ_l * pZ_l - L_1 * L_1 - L_2 * L_2) / (2 * L_1 * L_2);
 
-    InvLegAngle[0] = Yaw_L_rad;
-    InvLegAngle[3] = (double)acos(L_Valid);
-    InvLegAngle[1] = (double)atan2(pZ_l, -pX_l * sin(Yaw_L_rad) + (pY_l - C2p) * cos(Yaw_L_rad));
+        InvLegAngle[0] = Yaw_L_rad;
+        InvLegAngle[3] = (double)acos(L_Valid);
+        InvLegAngle[1] = (double)atan2(pZ_l, -pX_l * sin(Yaw_L_rad) + (pY_l - C2p) * cos(Yaw_L_rad));
 
-    L_temp[0] = (double)(-L_2 * sin(InvLegAngle[3]));
-    L_temp[1] = (double)(L_1 + L_2 * cos(InvLegAngle[3]));
-    L_temp[2] = (double)(pX_l * cos(Yaw_L_rad) + (pY_l - C2p) * sin(Yaw_L_rad));
-    L_temp[3] = (double)(-pX_l * sin(Yaw_L_rad) * cos(InvLegAngle[1]) +
-                         (pY_l - C2p) * cos(Yaw_L_rad) * cos(InvLegAngle[1]) + pZ_l * sin(InvLegAngle[1]));
+        L_temp[0] = (double)(-L_2 * sin(InvLegAngle[3]));
+        L_temp[1] = (double)(L_1 + L_2 * cos(InvLegAngle[3]));
+        L_temp[2] = (double)(pX_l * cos(Yaw_L_rad) + (pY_l - C2p) * sin(Yaw_L_rad));
+        L_temp[3] = (double)(-pX_l * sin(Yaw_L_rad) * cos(InvLegAngle[1]) +
+                             (pY_l - C2p) * cos(Yaw_L_rad) * cos(InvLegAngle[1]) + pZ_l * sin(InvLegAngle[1]));
 
-    L_Valid = (L_temp[0] * L_temp[3] - L_temp[1] * L_temp[2]) / (L_temp[0] * L_temp[0] + L_temp[1] * L_temp[1]);
+        L_Valid = (L_temp[0] * L_temp[3] - L_temp[1] * L_temp[2]) / (L_temp[0] * L_temp[0] + L_temp[1] * L_temp[1]);
 
-    InvLegAngle[2] = (double)asin(L_Valid);
-    InvLegAngle[1] = (double)(InvLegAngle[1] + (PI / 2.0));
-    InvLegAngle[4] = -(InvLegAngle[3] + InvLegAngle[2]);
-    InvLegAngle[5] = (1.0 * InvLegAngle[1]) + (left_roll_deg * deg2rad);
+        InvLegAngle[2] = (double)asin(L_Valid);
+        InvLegAngle[1] = (double)(InvLegAngle[1] + (PI / 2.0));
+        InvLegAngle[4] = -(InvLegAngle[3] + InvLegAngle[2]);
+        InvLegAngle[5] = (1.0 * InvLegAngle[1]) + (left_roll_deg * deg2rad);
 
-    double R_temp[4] = {0, 0, 0, 0};
-    double R_Valid =
-        (pX_r * pX_r + (pY_r + C2p) * (pY_r + C2p) + pZ_r * pZ_r - L_1 * L_1 - L_2 * L_2) / (2 * L_1 * L_2);
+        double R_temp[4] = {0, 0, 0, 0};
+        double R_Valid =
+            (pX_r * pX_r + (pY_r + C2p) * (pY_r + C2p) + pZ_r * pZ_r - L_1 * L_1 - L_2 * L_2) / (2 * L_1 * L_2);
 
-    InvLegAngle[6] = Yaw_R_rad;
-    InvLegAngle[9] = (double)acos(R_Valid);
-    InvLegAngle[7] = (double)atan2(pZ_r, -pX_r * sin(Yaw_R_rad) + (C2p + pY_r) * cos(Yaw_R_rad));
+        InvLegAngle[6] = Yaw_R_rad;
+        InvLegAngle[9] = (double)acos(R_Valid);
+        InvLegAngle[7] = (double)atan2(pZ_r, -pX_r * sin(Yaw_R_rad) + (C2p + pY_r) * cos(Yaw_R_rad));
 
-    R_temp[0] = (double)(-L_2 * sin(InvLegAngle[9]));
-    R_temp[1] = (double)(L_1 + L_2 * cos(InvLegAngle[9]));
-    R_temp[2] = (double)(pX_r * cos(Yaw_R_rad) + (pY_r + C2p) * sin(Yaw_R_rad));
-    R_temp[3] = (double)(-pX_r * sin(Yaw_R_rad) * cos(InvLegAngle[7]) +
-                         (pY_r + C2p) * cos(Yaw_R_rad) * cos(InvLegAngle[7]) + pZ_r * sin(InvLegAngle[7]));
+        R_temp[0] = (double)(-L_2 * sin(InvLegAngle[9]));
+        R_temp[1] = (double)(L_1 + L_2 * cos(InvLegAngle[9]));
+        R_temp[2] = (double)(pX_r * cos(Yaw_R_rad) + (pY_r + C2p) * sin(Yaw_R_rad));
+        R_temp[3] = (double)(-pX_r * sin(Yaw_R_rad) * cos(InvLegAngle[7]) +
+                             (pY_r + C2p) * cos(Yaw_R_rad) * cos(InvLegAngle[7]) + pZ_r * sin(InvLegAngle[7]));
 
-    R_Valid = (R_temp[0] * R_temp[3] - R_temp[1] * R_temp[2]) / (R_temp[0] * R_temp[0] + R_temp[1] * R_temp[1]);
+        R_Valid = (R_temp[0] * R_temp[3] - R_temp[1] * R_temp[2]) / (R_temp[0] * R_temp[0] + R_temp[1] * R_temp[1]);
 
-    InvLegAngle[8] = (double)asin(R_Valid);
-    InvLegAngle[7] = (double)(InvLegAngle[7] + (PI / 2.0));
-    InvLegAngle[10] = -(InvLegAngle[9] + InvLegAngle[8]);
-    InvLegAngle[11] = (1.0 * InvLegAngle[7]) + (right_roll_deg * deg2rad);
+        InvLegAngle[8] = (double)asin(R_Valid);
+        InvLegAngle[7] = (double)(InvLegAngle[7] + (PI / 2.0));
+        InvLegAngle[10] = -(InvLegAngle[9] + InvLegAngle[8]);
+        InvLegAngle[11] = (1.0 * InvLegAngle[7]) + (right_roll_deg * deg2rad);
+    }
+    for (double angle : InvLegAngle)
+        if (!std::isfinite(angle))
+            return fail("Non-finite leg angle");
 
     for (int i = 0; i < 23; i++)
         g_DXL_ID_position[i] = g_DXL_ID_Save_position[i];
@@ -617,7 +678,10 @@ void IK_Solve::motor_packet(int body, int limit)
 {
     // motion_operator가 전신 모션을 재생하는 동안에는 IK의 주기 명령이
     // 같은 /dynamixel_control 토픽을 덮어쓰지 않도록 최종 publish만 막는다.
-    if (!motor_publish_enabled_.load(std::memory_order_acquire))
+    for (int id = 10; id <= 22; ++id)
+        if (g_DXL_ID_position[id] > 4095)
+            return fail("Motor command outside single-turn range");
+    if (fault_ || !motor_publish_enabled_.load(std::memory_order_acquire))
         return;
 
     dynamixel_hardware_msgs::msg::DynamixelControlMsgs DXL;
@@ -666,7 +730,7 @@ void IK_Solve::motor_packet(int body, int limit)
         double radpos = (static_cast<double>(g_DXL_ID_position[id]) / 4096.0) * (2.0 * M_PI) - M_PI;
 
         Motor_Info.goal_position = static_cast<float>(radpos);
-        Motor_Info.profile_velocity = vel;
+        Motor_Info.profile_velocity = vel ? std::min(1.0, profile_velocity) : profile_velocity;
         DXL.motor_control.push_back(Motor_Info);
     }
 

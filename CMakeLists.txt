@@ -7,6 +7,7 @@ endif()
 
 # find dependencies
 find_package(ament_cmake REQUIRED)
+find_package(pinocchio REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
@@ -44,8 +45,18 @@ set(sources
   src/solve_kinematics.cpp
   src/walk_pattern.cpp
   src/zmp_position_control.cpp
+  src/pinociho_solver.cpp
 )
 add_executable(ik_walk ${sources}) #${headers}
+
+target_compile_features(ik_walk PRIVATE cxx_std_17)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  set_source_files_properties(src/pinociho_solver.cpp PROPERTIES COMPILE_OPTIONS "-O1;-pipe")
+endif()
+
+target_link_libraries(ik_walk
+  pinocchio::pinocchio_default
+)
 
 ament_target_dependencies(ik_walk
   rclcpp

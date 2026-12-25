@@ -35,8 +35,7 @@ void kick_trajectory::generate_kick_trajectory(double z_start)
   put_point(0.2,   70.0, z_start + 25.0);
   put_point(0.3,   50.0, z_start + 25.0);
   put_point(0.4,   50.0, z_start + 25.0);
-  put_point(0.5,   10.0, z_start +  5.0);
-  //put_point(0.6,  -10.0, z_start       );
+  put_point(0.5,    0.0, z_start);
   duration_ = 0.5;
 }
 
@@ -61,7 +60,7 @@ stationary_kick_trajectory::target stationary_kick_trajectory::result(double ela
     return u * u * u * (10.0 + u * (-15.0 + 6.0 * u)); // 5차 보간 함수
   };
 
-  // 준비 0.3초: 기본 자세에서 기존 킥 준비 좌표와 발목 기울기로 전환.
+  // 준비: 기본 자세에서 기존 킥 준비 좌표와 발목 기울기로 전환.
   if (t < ready_end_time)
   {
     const double s = smooth(t / ready_end_time);
@@ -81,9 +80,9 @@ stationary_kick_trajectory::target stationary_kick_trajectory::result(double ela
     return {x, z, 1.0};
   }
 
-  // 복귀 후 0.3초: X=-10을 기본 X=0으로 옮기고 양발의 킥용 roll을 해제.
+  // 복귀 위치를 유지하면서 양발의 킥용 roll을 해제.
   const double s = smooth((t - kick_return_time) / kick_return2init_duration);
-  return {-10.0 * (1.0 - s), default_z_, 1.0 - s};
+  return {0.0, default_z_, 1.0 - s};
 }
 
 

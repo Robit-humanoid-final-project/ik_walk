@@ -261,6 +261,10 @@ void IKwalk::get_parameters()
     is >> Balance.Balance_Ankle_Pitch_Flag;
     is >> Balance.Balance_Roll_Flag;
 
+    if (!is || Model_Data.Link2Link != 140 || Model_Data.Center2Leg != 45 ||
+        !std::isfinite(Model_Data.Init_Z_Up))
+        throw std::runtime_error("Invalid work file or incompatible leg geometry: " + addr);
+
     // Balance flag on/off
     Balance.Balance_Ankle_Pitch_Flag = false;
     Balance.Balance_Pitch_Flag = true;
@@ -349,6 +353,8 @@ bool IKwalk::run_stationary_kick()
                   stationary_kick_left_, false, target.roll_scale
                 );
 
+    if (IK.faulted()) return true;
+
     // 킥 완료
     if (elapsed >= stationary_kick_trajectory_.get_duration())
     {
@@ -359,6 +365,7 @@ bool IKwalk::run_stationary_kick()
         std_msgs::msg::Bool done;
         done.data = true;
         kick_flag_pub_->publish(done);
+        RCLCPP_INFO(get_logger(), "Stationary kick trajectory complete");
 
         // 
         if (kick_pending_)
@@ -374,6 +381,7 @@ bool IKwalk::run_stationary_kick()
 
 void IKwalk::timer_callback()
 {   
+    if (IK.faulted()) return;
     // 디버그용 함수 호출
     //publish_debug_state();
 
@@ -465,6 +473,22 @@ int main(int argc, char **argv)
     rclcpp::init(argc, argv);
     auto node = std::make_shared<IKwalk>("ik_walk");
 
+    const auto mode = node->declare_parameter<std::string>("solver_mode", "pinocchio");
+    const bool output = node->declare_parameter<bool>("enable_motor_output", false);
+    const double speed = node->declare_parameter<double>("profile_velocity", 0.0);
+    // One driver tick is 0.229 rpm. Use the slowest leg URDF limit as the common cap.
+    if ((mode != "pinocchio" && mode != "analytical") || !std::isfinite(speed) ||
+        speed < 0 || speed > 5.75 || (output && speed < 0.024))
+    {
+        RCLCPP_ERROR(node->get_logger(), "Use pinocchio or analytical and profile_velocity in [0.024, 5.75] rad/s for hardware");
+        rclcpp::shutdown();
+        return 1;
+    }
+    node->IK.use_pinocchio = mode == "pinocchio";
+    node->IK.profile_velocity = speed;
+    node->IK.set_motor_publish_enabled(output);
+    RCLCPP_INFO(node->get_logger(), "Solver=%s motor_output=%s profile_velocity=%.3f",
+                mode.c_str(), output ? "ON" : "OFF", speed);
     node->IK.init_save();
     std::cout << "[DEBUG] init_save done" << std::endl;
     rclcpp::sleep_for(std::chrono::seconds(1));
@@ -491,6 +515,11 @@ int main(int argc, char **argv)
     std::cout << "[DEBUG] Before solve" << std::endl;
     node->IK.solve(0.0, Now_Param.Y.Default_Y_Right, Now_Param.Z.Default_Z_Right, 0.0, 0.0, Now_Param.Y.Default_Y_Left,
                    Now_Param.Z.Default_Z_Left, 0.0, Leg, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    if (node->IK.faulted())
+    {
+        rclcpp::shutdown();
+        return 1;
+    }
     std::cout << "[DEBUG] solve done" << std::endl;
 
     rclcpp::sleep_for(std::chrono::seconds(3));
