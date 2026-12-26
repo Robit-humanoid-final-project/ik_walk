@@ -29,6 +29,7 @@
 #include "humanoid_interfaces/msg/ik_pattern_msg.hpp"
 // #include "humanoid_interfaces/msg/motion_operator.hpp"
 
+#include "humanoid_interfaces/msg/ik_debug.hpp"
 #include "humanoid_interfaces/msg/imu_msg.hpp"
 #include "humanoid_interfaces/msg/master2_ik_msg.hpp"
 #include "humanoid_interfaces/msg/tune2_ik_msg.hpp"
@@ -56,6 +57,13 @@ using namespace std::chrono_literals;
 class IKwalk : public rclcpp::Node
 {
   public:
+    using Debug = humanoid_interfaces::msg::IkDebug;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point imu_received{}, previous_sample{};
+    uint64_t debug_sequence = 0;
+    std::string loaded_path;
+    rclcpp::Publisher<Debug>::SharedPtr debug_pub;
+    void publish_walk_debug();
     IK_Solve IK;
     IK_zmp_pos_control Zmp_pos;
     int imu_count = 0;
@@ -66,6 +74,7 @@ class IKwalk : public rclcpp::Node
     {
         this->declare_parameter("qos_depth", 10);
         this->declare_parameter<std::string>("work_path", "");
+        debug_pub = create_publisher<Debug>("ik_debug", rclcpp::SensorDataQoS());
         rclcpp::QoS qos_profile(10);
         int8_t qos_depth = this->get_parameter("qos_depth").get_value<int8_t>();
         const auto QOS_RKL10V = rclcpp::QoS(rclcpp::KeepLast(qos_depth)).reliable().durability_volatile();

@@ -68,6 +68,7 @@ void IKwalk::get_parameters()
 
     // ******************************************
 
+    loaded_path = addr;
     std::ifstream is(addr.c_str());
 
     if (!(is.is_open())) // nuc 6
@@ -1895,6 +1896,7 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
                  IK.Now_Balance_Theta.Theta3, Now_Param.Z.R_Rise_Condition, Now_Param.Z.L_Rise_Condition,
                  Now_Param.Z.Rise_Leg_Right, Now_Param.Z.Rise_Leg_Left, IMU.pitch, Balance.Balance_Pitch_Pos_Target_imu,
                  Balance.Balance_Pitch_Neg_Target_imu, IMU.roll, Now_Param.X.X, Kinetic_Waist_Yaw);
+        publish_walk_debug();
         // cout << "===============IKflag_true====================" << endl;
         // cout<< "timer : "<<Time_Right_Leg<<endl;
         // cout<<" end_timer : "<<Time_Right_Leg_End<<endl;
@@ -1907,6 +1909,76 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
         // cout << "Past_Param.Z.YawR >> " << Past_Param.Yaw_R.Yaw << endl;
     }
     Ik_Flag_Past = Now_Param.IK_Flag;
+}
+
+extern PID pitch_control;
+
+void IKwalk::publish_walk_debug()
+{
+    const auto tick = Clock::now();
+    const auto last = previous_sample;
+    previous_sample = tick;
+    ++debug_sequence;
+    if (!debug_pub->get_subscription_count())
+        return;
+
+    Debug d;
+    d.header.stamp = now();
+    d.sequence = debug_sequence;
+    d.work_path = loaded_path;
+    const auto age = [tick](Clock::time_point t) {
+        return t == Clock::time_point{} ? -1.0 :
+            std::chrono::duration<double, std::milli>(tick - t).count();
+    };
+    d.dt_ms = age(last);
+    d.imu_age_ms = age(imu_received);
+    d.pitch_deg = IMU.pitch;
+    d.roll_deg = IMU.roll;
+    d.pitch_enabled = Balance.Balance_Pitch_Flag_imu;
+    d.roll_enabled = Balance.Balance_Roll_Flag_imu;
+    d.pitch_config = {Balance.Balance_Pitch_GP_imu,
+                      Balance.Balance_Pitch_GI_imu,
+                      Balance.Balance_Pitch_GD_imu,
+                      Balance.Balance_Pitch_ELIMIT_imu,
+                      Balance.Balance_Pitch_OLIMIT_imu,
+                      Balance.Balance_Pitch_Neg_Target_imu,
+                      Balance.Balance_Pitch_Pos_Target_imu};
+    d.roll_config = {Balance.Balance_Roll_GP_imu,
+                      Balance.Balance_Roll_GI_imu,
+                      Balance.Balance_Roll_GD_imu,
+                      Balance.Balance_Roll_ELIMIT_imu,
+                      Balance.Balance_Roll_OLIMIT_imu,
+                      Balance.Balance_Roll_Neg_Target_imu,
+                      Balance.Balance_Roll_Pos_Target_imu};
+    d.pitch_pid_updated = d.pitch_enabled &&
+        (IMU.pitch >= d.pitch_config[6] || IMU.pitch <= d.pitch_config[5]);
+    const auto &pid = pitch_control;
+    d.pitch_sum = pid.errorSum;
+    if (d.pitch_pid_updated)
+    {
+        d.pitch_error = pid.nowError;
+        d.pitch_diff = pid.errorDiff;
+        d.pitch_pid = {pid.kP * pid.nowError / pid.underOfPoint,
+                       pid.kI * pid.errorSum / pid.underOfPoint,
+                       pid.kD * pid.errorDiff / pid.underOfPoint};
+    }
+    d.pitch_output = Imu_Balance.Pitch_ADD_Angle;
+    d.roll_output = Imu_Balance.Roll_ADD_Angle;
+    d.phase = Time_Left_Leg;
+    d.starting = Start_Flag;
+    d.ending = End_Flag;
+    d.left_z = Kinetic_Z_L;
+    d.right_z = Kinetic_Z_R;
+    d.requested_x = Past_Param.X.X;
+    d.applied_x = Now_Param.X.X;
+    d.safe_count = imu_safe_cnt;
+    d.theta3 = IK.Now_Balance_Theta.Theta3;
+    const auto &c = IK.Compensate_Angle_Data;
+    d.compensation_deg = {c.Compensate_Angle_Left_14, c.Compensate_Angle_Right_15,
+                          c.Compensate_Angle_Left_16, c.Compensate_Angle_Right_17,
+                          c.Compensate_Angle_Left_18, c.Compensate_Angle_Right_19};
+    IK.pitch_snapshot(d.raw_ik_rad.data(), d.goal_rad.data());
+    debug_pub->publish(d);
 }
 
 void IKwalk::master2ik_callback(const humanoid_interfaces::msg::Master2IkMsg::SharedPtr msg)
@@ -2039,6 +2111,7 @@ void IKwalk::master2ik_callback(const humanoid_interfaces::msg::Master2IkMsg::Sh
 
 void IKwalk::imu_callback(const humanoid_interfaces::msg::ImuMsg::SharedPtr msg)
 {
+    imu_received = Clock::now();
     IMU.pitch = msg->pitch; // Cal.MAF(msg->pitch);
     IMU.roll = msg->roll;
     IMU.yaw = msg->yaw;

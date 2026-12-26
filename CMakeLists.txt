@@ -66,4 +66,7 @@ install(DIRECTORY
   DESTINATION share/${PROJECT_NAME}
 )
 
+install(PROGRAMS scripts/record_walk scripts/analyze_walk
+  DESTINATION lib/${PROJECT_NAME})
+
 ament_package()

@@ -163,6 +163,17 @@ class IK_Solve : public rclcpp::Node
     } Compensate_Angle_Data;
     bool kick_reached = false;
 
+    // Read-only snapshots in pitch motor order (14..19).
+    void pitch_snapshot(double *raw, double *goal) const
+    {
+        constexpr int indices[] = {2, 8, 3, 9, 4, 10};
+        for (int i = 0; i < 6; ++i)
+        {
+            raw[i] = InvLegAngle[indices[i]];
+            goal[i] = static_cast<float>((g_DXL_ID_position[14 + i] / 4096.0) * (2.0 * M_PI) - M_PI);
+        }
+    }
+
   private:
     std::atomic_bool motor_publish_enabled_{true};
     std::shared_ptr<rclcpp::Subscription<humanoid_interfaces::msg::Tune2IkMsg>> Tune2ik_Sub;
