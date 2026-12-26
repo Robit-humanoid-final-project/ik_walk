@@ -22,17 +22,26 @@ void IK_imu_pos_control::PD_Pitch_control(double input, double pitch_GP, double 
 
   if (input >= pitch_pos_Target)
   {
+    if (!pitch_control_active_)
+      pitch_control.pastError = input - pitch_pos_Target;
+    pitch_control_active_ = true;
     PID_Control_Float(&pitch_control, pitch_pos_Target, input);
     Pitch_ADD_Angle = pitch_control.nowOutput;
   }
   else if (input <= pitch_neg_Target)
   {
+    if (!pitch_control_active_)
+      pitch_control.pastError = input - pitch_neg_Target;
+    pitch_control_active_ = true;
     PID_Control_Float(&pitch_control, pitch_neg_Target, input);
     Pitch_ADD_Angle = pitch_control.nowOutput;
     cout<<"imu_balance:"<<Pitch_ADD_Angle<<endl;
   }
   else
   {
+    // Discard correction history while inside the target range.
+    pitch_control = {};
+    pitch_control_active_ = false;
     Pitch_ADD_Angle = 0;
   }
 }
@@ -49,16 +58,25 @@ void IK_imu_pos_control::PD_Roll_control(double input, double roll_GP, double ro
 
   if (input >= roll_pos_Target)
   {
+    if (!roll_control_active_)
+      roll_control.pastError = input - roll_pos_Target;
+    roll_control_active_ = true;
     PID_Control_Float(&roll_control, roll_pos_Target, input);
     Roll_ADD_Angle = roll_control.nowOutput;
   }
   else if (input <= roll_neg_Target)
   {
+    if (!roll_control_active_)
+      roll_control.pastError = input - roll_neg_Target;
+    roll_control_active_ = true;
     PID_Control_Float(&roll_control, roll_neg_Target, input);
     Roll_ADD_Angle = roll_control.nowOutput;
   }
   else
   {
+    // Discard correction history while inside the target range.
+    roll_control = {};
+    roll_control_active_ = false;
     Roll_ADD_Angle = 0;
   }
 }

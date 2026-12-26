@@ -20,6 +20,8 @@ public:
                        double roll_OLIMIT, double roll_neg_Target, double roll_pos_Target);
 
 private:
+  bool pitch_control_active_ = false;
+  bool roll_control_active_ = false;
 };
 
 #endif
