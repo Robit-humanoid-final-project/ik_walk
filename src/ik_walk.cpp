@@ -377,6 +377,18 @@ bool IKwalk::run_stationary_kick()
 
 void IKwalk::timer_callback()
 {   
+    const double master2ik_age =
+        has_master2ik_ ? (now() - last_master2ik_time_).seconds() : -1.0;
+    std_msgs::msg::String diagnostic;
+    diagnostic.data =
+        "motor_publish_enabled=" +
+        std::string(IK.motor_publish_enabled() ? "true" : "false") +
+        " motor_control_publish_count=" +
+        std::to_string(IK.motor_control_publish_count()) +
+        " master2ik_age=" +
+        std::to_string(master2ik_age);
+    ik_motor_diagnostic_pub_->publish(diagnostic);
+
     // 디버그용 함수 호출
     //publish_debug_state();
 
@@ -1910,6 +1922,8 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
 
 void IKwalk::master2ik_callback(const humanoid_interfaces::msg::Master2IkMsg::SharedPtr msg)
 {
+    last_master2ik_time_ = now();
+    has_master2ik_ = true;
     Auto_Entire_Time = true; // /master2ik은 기존 자동 주기 조절을 사용한다.
     Past_Param.IK_Flag = msg->flag;
     //-----------X_Accel-----------//

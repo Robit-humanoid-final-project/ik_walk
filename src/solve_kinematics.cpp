@@ -671,5 +671,6 @@ void IK_Solve::motor_packet(int body, int limit)
     }
 
     Motor_Pub->publish(DXL);
+    motor_control_publish_count_.fetch_add(1, std::memory_order_acq_rel);
     auto t2r = [](unsigned int t) { return (static_cast<double>(t) / 4096.0) * (2.0 * M_PI) - M_PI; };
 }

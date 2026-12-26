@@ -79,6 +79,8 @@ class IKwalk : public rclcpp::Node
         COM_Pub = this->create_publisher<humanoid_interfaces::msg::IkComMsg>("COM", 10);        // QOS_RKL10V);
         Landing_Pub =
             this->create_publisher<humanoid_interfaces::msg::IkLTCMsg>("Landing_Time_Control", 10); // QOS_RKL10V);
+        ik_motor_diagnostic_pub_ =
+            this->create_publisher<std_msgs::msg::String>("/ik_motor_diagnostic", rclcpp::SensorDataQoS());
 
         Imu_Sub = this->create_subscription<humanoid_interfaces::msg::ImuMsg>(
             "Imu", rclcpp::QoS(rclcpp::KeepLast(10)).reliable().best_effort(),
@@ -481,7 +483,11 @@ class IKwalk : public rclcpp::Node
     rclcpp::Publisher<dynamixel_hardware_msgs::msg::DynamixelControlMsgs>::SharedPtr Motor_Pub;
     rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr kick_flag_pub_;
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr debug_state_pub_;
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr ik_motor_diagnostic_pub_;
     void publish_debug_state();
+
+    rclcpp::Time last_master2ik_time_{0, 0, RCL_ROS_TIME};
+    bool has_master2ik_{false};
 
     std::shared_ptr<rclcpp::Subscription<humanoid_interfaces::msg::ImuMsg>> Imu_Sub;
     std::shared_ptr<rclcpp::Subscription<humanoid_interfaces::msg::Master2IkMsg>> Master2ik_Sub;

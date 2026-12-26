@@ -71,6 +71,14 @@ class IK_Solve : public rclcpp::Node
     {
         motor_publish_enabled_.store(enabled, std::memory_order_release);
     }
+    bool motor_publish_enabled() const
+    {
+        return motor_publish_enabled_.load(std::memory_order_acquire);
+    }
+    uint64_t motor_control_publish_count() const
+    {
+        return motor_control_publish_count_.load(std::memory_order_acquire);
+    }
 
     void Balance_Control_Body_Upright(double Input_Data, double Robot_Z, double Time, double Rise_Condition,
                                       double Input_Data2, double Balance_Value_Msg, double Balance_Value_Msg2,
@@ -165,6 +173,7 @@ class IK_Solve : public rclcpp::Node
 
   private:
     std::atomic_bool motor_publish_enabled_{true};
+    std::atomic<uint64_t> motor_control_publish_count_{0};
     std::shared_ptr<rclcpp::Subscription<humanoid_interfaces::msg::Tune2IkMsg>> Tune2ik_Sub;
 
     std::mutex pub_mutex;
