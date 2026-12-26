@@ -254,7 +254,6 @@ void IK_Solve::solve(double pX_r, double pY_r, double pZ_r, double Yaw_R_deg, do
         Compensate_Angle_Data.Compensate_Angle_Left_14 =
             (Imu_Balance.Pitch_ADD_Angle * 2.0) /*-Imu_Info.pitch_acc*0.01*/ /*-(Past_Param.X.X*0.4)*/;
         Compensate_Angle_Data.Compensate_Angle_Left_16 = -(Imu_Balance.Pitch_ADD_Angle * 0.0);
-        Compensate_Angle_Data.Compensate_Angle_Left_18 = -(Imu_Balance.Pitch_ADD_Angle * 1.0);
     }
 
     Compensate_Angle_Data.Compensate_Angle_Left_18 =
@@ -277,7 +276,6 @@ void IK_Solve::solve(double pX_r, double pY_r, double pZ_r, double Yaw_R_deg, do
         Compensate_Angle_Data.Compensate_Angle_Right_15 =
             (Imu_Balance.Pitch_ADD_Angle * 2.0) /*-Imu_Info.pitch_acc*0.01*/ /*-(Past_Param.X.X*0.4)*/;
         Compensate_Angle_Data.Compensate_Angle_Right_17 = -(Imu_Balance.Pitch_ADD_Angle * 0.0);
-        // Compensate_Angle_Data.Compensate_Angle_Right_19 = -(Imu_Balance.Pitch_ADD_Angle*1.0);
     }
     Compensate_Angle_Data.Compensate_Angle_Right_19 =
         Now_Balance_Theta.Right_Theta3 + (Imu_Balance.Pitch_ADD_Angle * 1) + (Imu_Balance.Pitch_ADD_Angle * 0.0);
@@ -512,7 +510,6 @@ void IK_Solve::solve_kick(double pX_r, double pY_r, double pZ_r, double Yaw_R_de
     {
         Compensate_Angle_Data.Compensate_Angle_Left_14 = (Imu_Balance.Pitch_ADD_Angle * 2.0);
         Compensate_Angle_Data.Compensate_Angle_Left_16 = -(Imu_Balance.Pitch_ADD_Angle * 0.0);
-        Compensate_Angle_Data.Compensate_Angle_Left_18 = -(Imu_Balance.Pitch_ADD_Angle * 1.0);
     }
     Compensate_Angle_Data.Compensate_Angle_Left_18 =
         Now_Balance_Theta.Left_Theta3 + (Imu_Balance.Pitch_ADD_Angle * 1.0) + (Imu_Balance.Pitch_ADD_Angle * 0.0);

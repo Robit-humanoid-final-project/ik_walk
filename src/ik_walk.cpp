@@ -3,6 +3,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include <sstream>
 #include <cstdlib>
+#include <algorithm>
 
 std::shared_ptr<IKwalk> node;
 
@@ -34,7 +35,7 @@ double Waist_Swing_Gain = 0.2; // (deg per mm) 허리 회전 세기/부호. 첫 
 double Waist_Yaw_Limit = 25.0; // 허리 회전 각도 제한(deg) - 하드웨어 보호
 
 /// for imu pitch > walk stop ///
-int imu_safe_cnt = 0;
+double imu_stride_scale = 1.0;
 
 bool Start_Flag = false;
 bool Normal_first_Flag = false;
@@ -558,6 +559,7 @@ void IKwalk::Walk_Start_End(Walk_Param &Now_Param, Walk_Param &Past_Param)
             End_Cnt = Repeat_End_Cycle;
             End_Flag = false;
             Now_Param.IK_Flag = false;
+            imu_stride_scale = 1.0;
             Ik_Flag_Past = false;
             Timer_Time_End = 0.0;
 
@@ -1288,6 +1290,8 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
             Now_Param.Sink_Entire_Time = Now_Param.Entire_Time;
             Normal_first_Flag = false;
         }
+        // Start from the command each tick so IMU scaling never compounds.
+        Now_Param.X.X = Past_Param.X.X;
         // 원하는 값까지 단계적 변화
         if ((Acc.accel_pos_x_cnt >= 0 && Acc.accel_pos_x_cnt <= Acc.accel_pos_x_num) && (Acc.accel_neg_x_cnt == -1))
         {
@@ -1322,21 +1326,18 @@ void IKwalk::Result_Pattern(Walk_Param &Now_Param)
                 Acc.step_acc_func(Acc.basic_z, Acc.accel_neg_z, Acc.accel_neg_z_num, Acc.accel_neg_z_cnt);
         }
 
-        // 외란에 대한 단계적 회복(감속구간>제어구간>회복구간)
-        if (imu_safe_cnt ||
-            (IK.Now_Balance_Theta.Theta3 != 0 ||
-             fabs(IMU.pitch - (Balance.Balance_Pitch_Pos_Target_imu + Balance.Balance_Pitch_Neg_Target_imu) / 2) > 6))
-        {
-            imu_safe_cnt++;
-            if (imu_safe_cnt <= 150)
-                Now_Param.X.X = Past_Param.X.X * 0.9;
-            else if (imu_safe_cnt <= 200)
-                Now_Param.X.X = Past_Param.X.X * 0.6;
-            else if (imu_safe_cnt < 500)
-                Now_Param.X.X = Past_Param.X.X * ((0.4 * (imu_safe_cnt - 200)) / 300 + 0.6);
-            if (imu_safe_cnt == 500)
-                imu_safe_cnt = 0;
-        }
+        // Recover as soon as the disturbance clears; ramp both transitions.
+        const bool imu_disturbed =
+            IK.Now_Balance_Theta.Theta3 != 0 ||
+            fabs(IMU.pitch - (Balance.Balance_Pitch_Pos_Target_imu +
+                              Balance.Balance_Pitch_Neg_Target_imu) / 2) > 6;
+        const double target_stride_scale = imu_disturbed ? 0.6 : 1.0;
+        const double stride_scale_step = 0.4 / 300.0;
+        if (imu_stride_scale < target_stride_scale)
+            imu_stride_scale = std::min(target_stride_scale, imu_stride_scale + stride_scale_step);
+        else
+            imu_stride_scale = std::max(target_stride_scale, imu_stride_scale - stride_scale_step);
+        Now_Param.X.X *= imu_stride_scale;
 
         if (Balance.Swing_Control_add_L > 1.5)
             Balance.Swing_Control_add_L = 1.5;
