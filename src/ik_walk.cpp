@@ -1924,7 +1924,7 @@ void IKwalk::master2ik_callback(const humanoid_interfaces::msg::Master2IkMsg::Sh
 {
     last_master2ik_time_ = now();
     has_master2ik_ = true;
-    Auto_Entire_Time = true; // /master2ik은 기존 자동 주기 조절을 사용한다.
+    Auto_Entire_Time = false; // /master2ik도 현재 주기를 고정해서 사용한다.
     Past_Param.IK_Flag = msg->flag;
     //-----------X_Accel-----------//
     if (fabs(msg->x_length - Acc.check_old_x) >=
